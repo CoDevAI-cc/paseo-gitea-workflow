@@ -1,29 +1,30 @@
 # Gitea Workflow
 
-Gitea Workflow automates Gitea Issue-to-PR delivery inside Paseo using an embedded workflow DAG engine, multi-source Gitea credential discovery, automated verification and code-review quality gates, and a workspace review workbench.
+Gitea Workflow turns Gitea issues into reviewed pull requests inside Paseo. Label an issue for the agent and the plugin claims it, opens an isolated Git worktree, lets a coding agent implement the change, runs verification and an independent review gate, then delivers the pull request back to your Gitea server, with a human approval checkpoint whenever you want one.
 
-## Core Mechanisms
+## How it works
 
-### 1. Gitea Project Discovery and Multi-Identity Resolution
+1. **Discovery**: Each project's Git `origin` identifies the Gitea server, owner, and repository. `github.com` and `gitlab.com` are ignored.
+2. **Trigger**: The plugin watches enabled projects for issues carrying your ready label (default `agent-ready`) plus `agent-auto` or `agent-plan`. `agent-auto` runs the zero-gate `direct_pr` flow; `agent-plan` runs `grill_plan`, which pauses for your approval on the plan before any code is written.
+3. **Implementation and verification**: A coding agent works in an isolated worktree. A quality gate then runs your typecheck, lint, and test scripts together with a read-only review agent, and resumes the coding session to fix findings (2 cycles by default). When gates pass, the pull request is opened; if blockers remain after the last cycle, a `[WIP]` pull request is delivered instead.
+4. **Review**: Every run appears in the workspace panel with live DAG steps, questions the agent asks you mid-run, approval and denial buttons, and evidence such as test results, screenshots, diffs, and a review audit trail.
 
-- Resolves `owner/repo` and hostnames from Git `origin` remotes (`server/git-remote.ts`, `server/resolver.ts`), supporting HTTP/HTTPS, SSH, and SCP-style remotes plus `ssh -G` host alias resolution while ignoring `github.com` and `gitlab.com`.
-- Resolves API tokens and commit identities from optional `team-collab` roster/credential RPCs (`paseo.plugins.invoke` when available), local `tea` CLI login configs (`config.yml` and `tea login list -o json`), or `GITEA_TOKEN_<HOST>` / `GITEA_TOKEN` environment variables.
-- Supports host-level default identities, per-project identity overrides, and Gitea issue-assignee matching (`preferIssueAssignee`), applying Git author name/email and SSH key settings to created worktrees.
+## Credentials and identity
 
-### 2. Issue Polling and Embedded Workflow DAG Runtime
+The plugin never sends a token to a server it cannot tell is your Gitea. Credentials resolve per host from, in order: a `GITEA_TOKEN_<HOST>` environment variable (for example `GITEA_TOKEN_GITEA_CORP_COM`), a local `tea` CLI login whose URL or SSH host matches, or a member identity from the optional Team Collab plugin. A bare `GITEA_TOKEN` is used only when the host is otherwise known to be your Gitea, and no token is ever sent over plaintext `http://`. Commits made in created worktrees use the matched member's author name, email, and SSH key.
 
-- Polls authorized Git projects via `MultiProjectPoller` for issues carrying the configured ready label (default `agent-ready`) and routes `agent-auto` / `agent:auto` to `gitea.issue-to-pr` (0-gate `direct_pr`) or `agent-plan` / `agent:plan` to `gitea.issue-to-pr.plan` (1-gate `grill_plan`).
-- Executes workflow DAG definitions, step attempts, human-in-the-loop interactions, approval gates, and artifacts in-process (`server/embedded-workflow-runtime.ts`) under `<PASEO_HOME>/workflows/` and `<PASEO_HOME>/plugins/gitea-workflow/`, with 90-day configurable evidence pruning.
-- Captures `context.paseo` from client bootstrap (`gitea.poller.bootstrap`), plugin RPC handlers, and passive lifecycle hooks (`workspace.create.after`, `agent.create.after`) to start and drive background polling without creating standalone daemon WebSocket clients.
+## Setup
 
-### 3. Quality Gate, Agent Launch Resolution, and Review Workbench
+- **Gitea**: Designed for self-hosted Gitea servers. Issue polling needs a token that can read issues and open pull requests.
+- **Issue labels**: Add `agent-ready` (or your configured ready label) to issues, together with `agent-auto` for fully automated delivery or `agent-plan` for a plan checkpoint.
+- **Host tools**: `git` on the Paseo daemon host. `tea` is optional and enables automatic login discovery.
 
-- Launches worktree coding and read-only review agents via `resolveWorkflowAgentLaunch`: queries `agent-harness` (`agent_harness.config.effective.request`) when `paseo.plugins.invoke` is available, and otherwise probes `paseo.providers.listModels` or falls back to `<provider>/default` without synthesizing local proxy model aliases.
-- Runs workspace build/test verification and independent code review in `gitea.quality_gate`, automatically resuming the coding agent session for up to `maxAutomaticRepairCycles` iterations before opening a PR (or `[WIP]` PR when blockers remain) via `gitea.deliver_pr`.
-- Contributes the **Gitea Workflow** workspace panel (`DAG 工作流` / `审查卡片`), the `Open Gitea Workflow` Command Center item, and the host/project settings screen (`id: "config"`, `scope: "host"`).
+## Settings
 
-## Known Limitations
+Enable the plugin globally, then authorize projects one by one; unauthorized projects are never queried. Per project you can override the ready label, base branch, workflow policy (`direct_pr` / `grill_plan`), Gitea identity, and the prompt templates handed to the coding and review agents. Global options cover the poll interval (default 60 seconds), concurrent run limit (3), automatic repair cycles (2), the labels written back to issues while a run is in flight (`agent-in-progress`, `agent-reviewed`), and evidence retention (90 days, pruned afterwards).
 
-- Because the plugin uses `context.paseo` injected by Paseo handlers and hooks, background issue polling does not start on a purely headless daemon restart until at least one client connects or a `workspace.create.after`, `agent.create.after`, or `gitea.*` RPC executes.
-- Cross-plugin features (`agent-harness` specialist routing, `team-collab` live RPC roster sync, and remote `workflow.step.dispatch` step delegation) require a host exposing `paseo.plugins.invoke`; on standard Paseo hosts, `agent-harness` routing is bypassed and `team-collab` RPCs fall back to local `tea`/environment credentials.
-- External host CLIs (`git`, and optionally `tea` / `ocr`) must be installed on the Paseo daemon host for repository remote resolution, `tea` config discovery, and OCR rule delegation.
+## Known limits
+
+- Background polling starts when a Paseo client connects or a plugin RPC runs; a fully headless daemon restart stays dormant until then.
+- `agent-harness` role routing and live Team Collab roster sync are available only on hosts that expose `paseo.plugins.invoke`; elsewhere the plugin falls back to `tea` and environment credentials with static settings.
+- Run state and evidence are stored on the daemon host under the Paseo home directory (`~/.paseo` by default); nothing is sent to the plugin author.
