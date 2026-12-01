@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { useTranslation, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { messages } from "./messages.js";
 import { ReviewPanel } from "./review-panel.js";
 import { WorkflowRunsPanelView } from "./workflow-runs-panel.js";
 
@@ -10,6 +11,7 @@ type WorkbenchTab = "dag" | "review";
  * Unified Gitea Workflow panel combining DAG execution runs and review cards in one workspace surface.
  */
 export function GiteaWorkbenchPanel(props: PluginWorkspacePanelProps) {
+  const { t } = useTranslation(messages);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("dag");
   const { theme } = props;
 
@@ -45,7 +47,7 @@ export function GiteaWorkbenchPanel(props: PluginWorkspacePanelProps) {
                 activeTab === "dag" ? theme.colors.accentForeground : theme.colors.foregroundMuted,
             }}
           >
-            DAG 工作流
+            {t("workbench.tabDag")}
           </Text>
         </Pressable>
         <Pressable
@@ -68,7 +70,7 @@ export function GiteaWorkbenchPanel(props: PluginWorkspacePanelProps) {
                   : theme.colors.foregroundMuted,
             }}
           >
-            审查卡片
+            {t("workbench.tabReview")}
           </Text>
         </Pressable>
       </View>

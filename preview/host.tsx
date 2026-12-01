@@ -2,6 +2,8 @@ import { useSyncExternalStore } from "react";
 import type { ZodType } from "zod";
 import type { PluginTheme, SettingsDefinition } from "@getpaseo/plugin";
 import type { SettingsState } from "@getpaseo/plugin/client";
+import enMessages from "../client/locales/en.json";
+import zhCNMessages from "../client/locales/zh-CN.json";
 import {
   SHOWCASE_APPROVALS,
   SHOWCASE_DIAGNOSTICS,
@@ -255,4 +257,67 @@ export function useWorkspace<T>(id: string, selector: (ws: typeof SHOWCASE_WORKS
   useSyncExternalStore(subscribe, () => state.version);
   const workspace = id === SHOWCASE_WORKSPACE.id ? SHOWCASE_WORKSPACE : SHOWCASE_WORKSPACE;
   return selector(workspace);
+}
+
+export function defineTranslations<T extends { resources: Record<string, unknown> }>(config: T) {
+  return {
+    ...config,
+    message(key: string, params?: Record<string, string | number>) {
+      return lookupTranslation(
+        (config.resources[getLang()] ?? config.resources.en ?? {}) as Record<string, unknown>,
+        key,
+        params,
+      );
+    },
+  };
+}
+
+function getLang(): "en" | "zh-CN" {
+  const win = Reflect.get(globalThis, "window") as { location?: { search?: string } } | undefined;
+  const search = win?.location?.search;
+  if (search) {
+    const lang = new URLSearchParams(search).get("lang");
+    if (lang === "zh-CN") return "zh-CN";
+  }
+  return "en";
+}
+
+function lookupTranslation(
+  dict: Record<string, unknown>,
+  key: string,
+  params?: Record<string, string | number>,
+): string {
+  const parts = key.split(".");
+  let cursor: unknown = dict;
+  for (const part of parts) {
+    if (cursor && typeof cursor === "object" && part in (cursor as Record<string, unknown>)) {
+      cursor = (cursor as Record<string, unknown>)[part];
+    } else {
+      return key;
+    }
+  }
+  let text = typeof cursor === "string" ? cursor : key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      text = text.replaceAll(`{{${k}}}`, String(v));
+    }
+  }
+  return text;
+}
+
+const translationByLocale = {
+  en: {
+    t: (key: string, params?: Record<string, string | number>) =>
+      lookupTranslation(enMessages as Record<string, unknown>, key, params),
+    locale: "en" as const,
+  },
+  "zh-CN": {
+    t: (key: string, params?: Record<string, string | number>) =>
+      lookupTranslation(zhCNMessages as Record<string, unknown>, key, params),
+    locale: "zh-CN" as const,
+  },
+};
+
+export function useTranslation(_bundle?: unknown) {
+  return translationByLocale[getLang()];
 }

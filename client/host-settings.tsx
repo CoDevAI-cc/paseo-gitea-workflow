@@ -1,6 +1,11 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, Pressable } from "react-native";
-import { useSettings, useRpc, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import {
+  useSettings,
+  useRpc,
+  useTranslation,
+  type PluginSurfaceProps,
+} from "@getpaseo/plugin/client";
 import {
   Modal,
   SettingsCard,
@@ -18,6 +23,8 @@ import type {
   GiteaIdentitySummary,
   GiteaProjectDiagnostic,
 } from "../shared/types.js";
+import { messages, type GiteaWorkflowTranslateFn } from "./messages.js";
+import zhCN from "./locales/zh-CN.json";
 import { ProjectDetailSettings } from "./project-detail-settings.js";
 import { PromptEditorField } from "./prompt-editor-field.js";
 import {
@@ -27,44 +34,60 @@ import {
   PROMPT_PLACEHOLDERS,
 } from "../shared/prompts.js";
 
-export function getAgentChangeModeOptions(provider?: string, isOverride = false) {
+function fallbackTranslate(key: string, params?: Record<string, string | number>): string {
+  let cursor: unknown = zhCN;
+  for (const part of key.split(".")) {
+    if (cursor && typeof cursor === "object" && part in (cursor as Record<string, unknown>)) {
+      cursor = (cursor as Record<string, unknown>)[part];
+    } else {
+      return key;
+    }
+  }
+  let text = typeof cursor === "string" ? cursor : key;
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      text = text.replaceAll(`{{${k}}}`, String(v));
+    }
+  }
+  return text;
+}
+
+export function getAgentChangeModeOptions(
+  provider?: string,
+  isOverride = false,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
+) {
   const p = (provider || "claude").toLowerCase();
   const options = [];
   if (isOverride) {
-    options.push({ label: "继承全局默认", value: "" });
+    options.push({ label: t("settings.inheritGlobal"), value: "" });
   }
 
   if (p.includes("codex")) {
     options.push(
-      { label: "默认权限 (Default Permissions)", value: "auto" },
-      { label: "自动审查 (Auto-review)", value: "auto-review" },
-      { label: "完全访问 (Full Access - 免确认)", value: "full-access" },
+      { label: t("settings.changeModes.defaultPermissions"), value: "auto" },
+      { label: t("settings.changeModes.autoReview"), value: "auto-review" },
+      { label: t("settings.changeModes.fullAccessNoPrompt"), value: "full-access" },
     );
   } else if (p.includes("claude")) {
     options.push(
-      { label: "自动模式 (Auto mode)", value: "auto" },
-      { label: "默认权限 (Default Permissions)", value: "default" },
-      { label: "接受文件修改 (Accept File Edits)", value: "acceptEdits" },
-      { label: "跳过权限确认 (Bypass Permissions)", value: "bypassPermissions" },
-      { label: "计划模式 (Plan Mode)", value: "plan" },
+      { label: t("settings.changeModes.autoMode"), value: "auto" },
+      { label: t("settings.changeModes.defaultPermissions"), value: "default" },
+      { label: t("settings.changeModes.acceptEdits"), value: "acceptEdits" },
+      { label: t("settings.changeModes.bypassPermissions"), value: "bypassPermissions" },
+      { label: t("settings.changeModes.planMode"), value: "plan" },
     );
   } else if (p.includes("opencode")) {
     options.push(
-      { label: "构建与执行模式 (Build)", value: "build" },
-      { label: "完全访问 (Full Access - 自动映射为 Build)", value: "full-access" },
-      { label: "计划模式 (Plan Mode)", value: "plan" },
-    );
-  } else if (p === "pi" || p.startsWith("pi/") || p.startsWith("pi-") || p.startsWith("pi_")) {
-    options.push(
-      { label: "默认模式 (Default)", value: "auto" },
-      { label: "完全访问 (Full Access)", value: "full-access" },
-      { label: "计划模式 (Plan Mode)", value: "plan" },
+      { label: t("settings.changeModes.build"), value: "build" },
+      { label: t("settings.changeModes.fullAccessBuild"), value: "full-access" },
+      { label: t("settings.changeModes.planMode"), value: "plan" },
     );
   } else {
     options.push(
-      { label: "默认模式 (Default)", value: "auto" },
-      { label: "完全访问 (Full Access)", value: "full-access" },
-      { label: "计划模式 (Plan Mode)", value: "plan" },
+      { label: t("settings.changeModes.defaultMode"), value: "auto" },
+      { label: t("settings.changeModes.fullAccess"), value: "full-access" },
+      { label: t("settings.changeModes.planMode"), value: "plan" },
     );
   }
   return options;
@@ -76,64 +99,50 @@ export function isLegacyWorkflowPolicy(value?: string): boolean {
   return Boolean(value && LEGACY_WORKFLOW_POLICIES.has(value));
 }
 
-export function getWorkflowPolicyOptions(currentValue?: string) {
+export function getWorkflowPolicyOptions(
+  currentValue?: string,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
+) {
   const options: Array<{ label: string; value: string }> = [
-    { label: "直通 PR (0 卡点 · 推荐)", value: "direct_pr" },
-    { label: "质询方案确认 (1 卡点 · Grilling)", value: "grill_plan" },
+    { label: t("settings.workflowPolicies.directPrRecommended"), value: "direct_pr" },
+    { label: t("settings.workflowPolicies.grillPlan"), value: "grill_plan" },
   ];
   if (currentValue && isLegacyWorkflowPolicy(currentValue)) {
     options.push({
-      label: `旧版兼容策略 (${currentValue})`,
+      label: t("settings.legacyPolicy", { value: currentValue }),
       value: currentValue,
     });
   }
   return options;
 }
 
-const repairCycleOptions = [
-  { label: "0 次 (不自动返修)", value: "0" },
-  { label: "1 次", value: "1" },
-  { label: "2 次 (默认)", value: "2" },
-  { label: "3 次", value: "3" },
-  { label: "4 次", value: "4" },
-  { label: "5 次", value: "5" },
-] as const;
-
-const intervalOptions = [
-  { label: "30 秒", value: "30" },
-  { label: "60 秒 (默认)", value: "60" },
-  { label: "120 秒", value: "120" },
-  { label: "300 秒", value: "300" },
-] as const;
-
-const retentionOptions = [
-  { label: "30 天", value: "30" },
-  { label: "90 天 (推荐)", value: "90" },
-  { label: "180 天", value: "180" },
-  { label: "365 天", value: "365" },
-] as const;
-
-function formatHarnessStatusHint(harnessStatus: {
-  available: boolean;
-  enabled: boolean;
-  specialistsCount?: number;
-}): string {
+function formatHarnessStatusHint(
+  harnessStatus: {
+    available: boolean;
+    enabled: boolean;
+    specialistsCount?: number;
+  },
+  t: GiteaWorkflowTranslateFn,
+): string {
   if (harnessStatus.available && harnessStatus.enabled) {
-    return `已连接 · ${harnessStatus.specialistsCount ?? 0} 个专家角色就绪`;
+    return t("settings.harness.connected", { count: harnessStatus.specialistsCount ?? 0 });
   }
-  return "未启用 · 自动回退静态引擎配置";
+  return t("settings.harness.disabled");
 }
 
-export function formatIdentityOptionLabel(item: GiteaIdentitySummary): string {
+export function formatIdentityOptionLabel(
+  item: GiteaIdentitySummary,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
+): string {
   const sourceTag = item.source === "team-collab" ? "Team Collab" : "tea";
   const usernameTag = item.giteaUsername ? `@${item.giteaUsername}` : `@${item.id}`;
-  let credStatus = "未配凭据";
+  let credStatus = t("settings.identities.noCredentials");
   if (item.hasToken && item.hasSshKey) {
-    credStatus = "Token + SSH";
+    credStatus = t("settings.identities.tokenAndSsh");
   } else if (item.hasToken) {
-    credStatus = "Token 就绪";
+    credStatus = t("settings.identities.tokenReady");
   } else if (item.hasSshKey) {
-    credStatus = "仅 SSH (缺 API Token)";
+    credStatus = t("settings.identities.sshOnly");
   }
   return `${item.name} (${usernameTag} · ${sourceTag} · ${credStatus})`;
 }
@@ -144,20 +153,21 @@ export function buildGiteaIdentityOptions(
   identities: readonly GiteaIdentitySummary[],
   currentValue?: string,
   isProjectOverride = false,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
 ): SelectOption[] {
   const defaultLabel = isProjectOverride
-    ? "继承全局默认身份"
-    : "自动匹配 (优先 Team Collab / tea 默认)";
+    ? t("settings.identities.inheritIdentity")
+    : t("settings.identities.autoMatch");
   const options: SelectOption[] = [{ label: defaultLabel, value: "" }];
   for (const item of identities) {
     options.push({
-      label: formatIdentityOptionLabel(item),
+      label: formatIdentityOptionLabel(item, t),
       value: item.id,
     });
   }
   if (currentValue && !identities.some((i) => i.id === currentValue)) {
     options.push({
-      label: `当前已选 (${currentValue})`,
+      label: t("settings.identities.currentSelected", { value: currentValue }),
       value: currentValue,
     });
   }
@@ -167,30 +177,40 @@ export function buildGiteaIdentityOptions(
 export function formatIdentityRosterHint(
   identities: readonly GiteaIdentitySummary[],
   teamCollabStatus: { available: boolean; membersCount: number } | null,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
 ): string {
   if (teamCollabStatus?.available) {
-    return `Team Collab 已连接 · 共 ${identities.length} 个可选 Gitea 身份`;
+    return t("settings.identities.rosterConnected", { count: identities.length });
   }
-  return `本机探测到 ${identities.length} 个 tea 登录身份`;
+  return t("settings.identities.rosterTea", { count: identities.length });
 }
 
 export const formatTeamCollabHint = formatIdentityRosterHint;
 
-export function formatProjectDiagnosticHint(proj: GiteaProjectDiagnostic): string {
+export function formatProjectDiagnosticHint(
+  proj: GiteaProjectDiagnostic,
+  t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
+): string {
   if (proj.connectionStatus === "connected") {
     const authLabel = proj.activeIdentity
       ? `@${proj.activeIdentity.giteaUsername || proj.activeIdentity.id} · ${proj.authSource}`
       : proj.authSource;
-    let baseText = `已连接 (${authLabel}) · ${proj.pendingIssueCount ?? 0} 个待办`;
+    let baseText = t("settings.diagnostics.connected", {
+      auth: authLabel,
+      count: proj.pendingIssueCount ?? 0,
+    });
     if (proj.agentTeam && proj.agentTeam.rolesCount > 0) {
-      baseText += ` · Team: ${proj.agentTeam.preset} (${proj.agentTeam.rolesCount})`;
+      baseText += t("settings.diagnostics.teamSuffix", {
+        preset: proj.agentTeam.preset,
+        rolesCount: proj.agentTeam.rolesCount,
+      });
     }
     return baseText;
   }
   if (proj.connectionStatus === "unauthorized") {
-    return proj.errorMessage || "未找到 Gitea Token";
+    return proj.errorMessage || t("settings.diagnostics.missingToken");
   }
-  return "非 Gitea 远端";
+  return t("settings.diagnostics.nonGiteaRemote");
 }
 
 function useOptionalPluginRpc<TInput, TOutput>(
@@ -222,6 +242,7 @@ export function HostSettingsScreen({
   diagnosticsOverride,
   identitiesOverride,
 }: HostSettingsScreenProps) {
+  const { t } = useTranslation(messages);
   const settings = useSettingsHook
     ? useSettingsHook(giteaSettingsDefinition)
     : (settingsOverride ?? useSettings(giteaSettingsDefinition));
@@ -312,11 +333,11 @@ export function HostSettingsScreen({
       }
       await refreshDiagnostics();
     } catch (err) {
-      setSyncError((err as Error)?.message || "同步本机账号失败");
+      setSyncError((err as Error)?.message || t("settings.identities.syncFailed"));
     } finally {
       setSyncingIdentities(false);
     }
-  }, [syncIdentities, refreshDiagnostics]);
+  }, [syncIdentities, refreshDiagnostics, t]);
 
   React.useEffect(() => {
     void refreshDiagnostics();
@@ -327,17 +348,23 @@ export function HostSettingsScreen({
 
   if (settings.status === "loading") {
     return (
-      <SettingsSection title="Gitea Workflow">
-        <Text style={mutedColor}>正在加载配置...</Text>
+      <SettingsSection title={t("plugin.name")}>
+        <Text style={mutedColor}>{t("settings.loading")}</Text>
       </SettingsSection>
     );
   }
 
   if (settings.status !== "ready") {
     return (
-      <SettingsSection title="Gitea Workflow">
-        <Text style={{ color: theme.colors.statusDanger }}>{settings.error || "配置加载失败"}</Text>
-        <SettingsAction label="重试" actionLabel="重新加载" onPress={settings.reload} />
+      <SettingsSection title={t("plugin.name")}>
+        <Text style={{ color: theme.colors.statusDanger }}>
+          {settings.error || t("settings.loadFailed")}
+        </Text>
+        <SettingsAction
+          label={t("settings.retry")}
+          actionLabel={t("settings.reload")}
+          onPress={settings.reload}
+        />
       </SettingsSection>
     );
   }
@@ -347,10 +374,9 @@ export function HostSettingsScreen({
   const toggleGlobalEnabled = (enabled: boolean) => {
     if (enabled) {
       setPendingConfirm({
-        title: "开启自动化处理",
-        message:
-          "开启后将自动处理授权项目中有触发标签 (Agent Auto / Agent Plan) 的 Issue 并创建工作树。是否确认开启？",
-        confirmLabel: "确认开启",
+        title: t("settings.confirm.enableAutomationTitle"),
+        message: t("settings.confirm.enableAutomationMessage"),
+        confirmLabel: t("settings.confirm.enableAutomationConfirm"),
         onConfirm: () => settings.save({ ...values, enabled: true }, settings.revision),
       });
       return;
@@ -400,9 +426,9 @@ export function HostSettingsScreen({
     };
     if (!currentEnabled) {
       setPendingConfirm({
-        title: "授权项目自动化",
-        message: `是否确认授权项目 ${projectId} 自动执行匹配的 Issue？`,
-        confirmLabel: "确认授权",
+        title: t("settings.confirm.authorizeProjectTitle"),
+        message: t("settings.confirm.authorizeProjectMessage", { projectId }),
+        confirmLabel: t("settings.confirm.authorizeProjectConfirm"),
         onConfirm: saveProjectToggle,
       });
       return;
@@ -425,41 +451,64 @@ export function HostSettingsScreen({
     );
   }
 
+  const repairCycleOptions = [
+    { label: t("settings.repairCycles.0"), value: "0" },
+    { label: t("settings.repairCycles.1"), value: "1" },
+    { label: t("settings.repairCycles.2"), value: "2" },
+    { label: t("settings.repairCycles.3"), value: "3" },
+    { label: t("settings.repairCycles.4"), value: "4" },
+    { label: t("settings.repairCycles.5"), value: "5" },
+  ];
+
+  const intervalOptions = [
+    { label: t("settings.intervals.30"), value: "30" },
+    { label: t("settings.intervals.60"), value: "60" },
+    { label: t("settings.intervals.120"), value: "120" },
+    { label: t("settings.intervals.300"), value: "300" },
+  ];
+
+  const retentionOptions = [
+    { label: t("settings.retentions.30"), value: "30" },
+    { label: t("settings.retentions.90"), value: "90" },
+    { label: t("settings.retentions.180"), value: "180" },
+    { label: t("settings.retentions.365"), value: "365" },
+  ];
+
   return (
     <View style={{ flex: 1 }}>
-      <SettingsSection title="自动化 (Automation)">
+      <SettingsSection title={t("settings.sections.automation")}>
         <SettingsCard>
           <Pressable
             testID="global-enabled-switch"
             onPress={() => toggleGlobalEnabled(!values.enabled)}
           >
             <SettingsSwitch
-              label="自动处理 Issue"
-              hint="开启后，仅处理已授权项目中带有 Agent Auto 或 Agent Plan 标签的 Issue"
+              label={t("settings.host.enabledLabel")}
+              hint={t("settings.host.enabledHint")}
               value={values.enabled}
               onValueChange={toggleGlobalEnabled}
               disabled={settings.saving}
             />
           </Pressable>
           <SettingsSelect
-            label="默认工作流策略"
-            hint="Issue 未附带 agent-auto / agent-plan 标签时的默认流程控制"
+            label={t("settings.host.policyLabel")}
+            hint={t("settings.host.policyHint")}
             value={values.workflowPolicy}
-            options={getWorkflowPolicyOptions(values.workflowPolicy) as any}
+            options={getWorkflowPolicyOptions(values.workflowPolicy, t) as any}
             disabled={settings.saving}
             onValueChange={changePolicy}
           />
           <SettingsSelect
-            label="自动返修轮数上限"
-            hint="测试失败或独立审查未通过时，同会话自动返修上限；超限后创建 [WIP] PR"
+            label={t("settings.host.repairLabel")}
+            hint={t("settings.host.repairHint")}
             value={String(values.maxAutomaticRepairCycles ?? 2)}
             options={repairCycleOptions as any}
             disabled={settings.saving}
             onValueChange={changeMaxRepairCycles}
           />
           <SettingsInput
-            label="全局默认基准分支 (Base Branch)"
-            hint="未配置项目级分支时回落使用，如 main、develop。留空则自动探测远端 HEAD"
+            label={t("settings.host.baseBranchLabel")}
+            hint={t("settings.host.baseBranchHint")}
             initialValue={values.defaultBaseBranch || ""}
             disabled={settings.saving}
             onChangeText={(val: string) => {
@@ -475,13 +524,13 @@ export function HostSettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Gitea 身份与归属 (Gitea Identity)">
+      <SettingsSection title={t("settings.sections.identity")}>
         <SettingsCard>
           <SettingsSelect
-            label="默认 Gitea 执行身份"
-            hint="用于拉取 Issue、写入 Worktree Git 提交作者、推送分支及创建 PR；凭据统一复用 Team Collab 名录与本机 tea 登录项"
+            label={t("settings.host.identityLabel")}
+            hint={t("settings.host.identityHint")}
             value={values.giteaIdentityId || ""}
-            options={buildGiteaIdentityOptions(identities, values.giteaIdentityId, false)}
+            options={buildGiteaIdentityOptions(identities, values.giteaIdentityId, false, t)}
             disabled={settings.saving}
             onValueChange={(val: string) => {
               void Promise.resolve(
@@ -492,8 +541,8 @@ export function HostSettingsScreen({
             }}
           />
           <SettingsSwitch
-            label="优先匹配 Issue 指派人 (Assignee)"
-            hint="开启后，若 Issue 指派人匹配本机已启用且具备有效 Token 的成员身份，自动以该成员身份认领、提交与提 PR；未指派或未匹配时回退至默认身份"
+            label={t("settings.host.preferAssigneeLabel")}
+            hint={t("settings.host.preferAssigneeHint")}
             value={values.preferIssueAssignee ?? true}
             disabled={settings.saving}
             onValueChange={(preferIssueAssignee: boolean) => {
@@ -505,9 +554,11 @@ export function HostSettingsScreen({
             }}
           />
           <SettingsAction
-            label="成员名录同步"
-            hint={formatIdentityRosterHint(identities, teamCollabStatus)}
-            actionLabel={syncingIdentities ? "同步中..." : "同步本机账号"}
+            label={t("settings.host.syncLabel")}
+            hint={formatIdentityRosterHint(identities, teamCollabStatus, t)}
+            actionLabel={
+              syncingIdentities ? t("settings.host.syncingAction") : t("settings.host.syncAction")
+            }
             disabled={settings.saving || syncingIdentities}
             onPress={() => void handleSyncIdentities()}
           />
@@ -515,29 +566,29 @@ export function HostSettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="触发标签与模式 (Trigger Labels & Modes)">
+      <SettingsSection title={t("settings.sections.triggerLabels")}>
         <SettingsCard>
           <SettingsRow
-            label="Agent Auto (全自动模式)"
-            hint="添加 Issue 标签 agent-auto 或 agent:auto。认领后按 TDD 完成编码、测试校验、独立双轴审查（含自动返修）并创建 PR，全程 0 人工卡点。"
+            label={t("settings.host.agentAutoLabel")}
+            hint={t("settings.host.agentAutoHint")}
           />
           <SettingsRow
-            label="Agent Plan (规划审查模式)"
-            hint="添加 Issue 标签 agent-plan 或 agent:plan。先输出 Grilling 关键决策质询与模块方案，经单次人工确认后自动完成编码、独立审查与 PR 交付。"
+            label={t("settings.host.agentPlanLabel")}
+            hint={t("settings.host.agentPlanHint")}
           />
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="执行引擎与模型 (Agent & Model)">
+      <SettingsSection title={t("settings.sections.agentModel")}>
         <SettingsCard>
           <SettingsSelect
-            label="Agent Harness 编排模式"
+            label={t("settings.harness.modeLabel")}
             value={values.harnessMode || "auto"}
             options={
               [
-                { label: "自动托管 (按阶段路由角色、引擎与切片)", value: "auto" },
-                { label: "锁定引擎 (仅由 Harness 路由档位与切片)", value: "provider_locked" },
-                { label: "停用联动 (仅使用静态配置)", value: "disabled" },
+                { label: t("settings.harness.modes.auto"), value: "auto" },
+                { label: t("settings.harness.modes.providerLocked"), value: "provider_locked" },
+                { label: t("settings.harness.modes.disabled"), value: "disabled" },
               ] as any
             }
             disabled={settings.saving}
@@ -549,15 +600,18 @@ export function HostSettingsScreen({
             }
           />
           {harnessStatus ? (
-            <SettingsRow label="Agent Harness 状态" hint={formatHarnessStatusHint(harnessStatus)} />
+            <SettingsRow
+              label={t("settings.harness.statusLabel")}
+              hint={formatHarnessStatusHint(harnessStatus, t)}
+            />
           ) : null}
           <SettingsSelect
-            label="Agent 引擎"
-            hint="执行自动化开发任务的代码智能代理"
+            label={t("settings.host.providerLabel")}
+            hint={t("settings.host.providerHint")}
             value={values.agentProvider || "claude"}
             options={
               [
-                { label: "Claude Code (推荐)", value: "claude" },
+                { label: t("settings.host.providerClaudeRecommended"), value: "claude" },
                 { label: "Codex", value: "codex" },
                 { label: "Google Antigravity", value: "antigravity" },
                 { label: "OpenCode", value: "opencode" },
@@ -583,8 +637,8 @@ export function HostSettingsScreen({
             }}
           />
           <SettingsInput
-            label="指定模型 (可选)"
-            hint="留空时按 Agent Harness 四档矩阵自动匹配（如 pro、flash、gemini-4-argon）"
+            label={t("settings.host.modelLabel")}
+            hint={t("settings.host.modelHint")}
             initialValue={values.agentModel || ""}
             disabled={settings.saving}
             onChangeText={(agentModel) =>
@@ -592,10 +646,10 @@ export function HostSettingsScreen({
             }
           />
           <SettingsSelect
-            label="Agent 运行模式 (Change Mode)"
-            hint="配置 Agent 的执行与审批模式，如 Codex 的 Full Access 等"
+            label={t("settings.host.changeModeLabel")}
+            hint={t("settings.host.changeModeHint")}
             value={values.agentChangeMode || "auto"}
-            options={getAgentChangeModeOptions(values.agentProvider, false) as any}
+            options={getAgentChangeModeOptions(values.agentProvider, false, t) as any}
             disabled={settings.saving}
             onValueChange={(agentChangeMode: string) =>
               settings.save({ ...values, agentChangeMode }, settings.revision)
@@ -604,20 +658,20 @@ export function HostSettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="提示词自定义 (Custom Prompts)">
+      <SettingsSection title={t("settings.sections.customPrompts")}>
         <SettingsCard>
           <SettingsRow
-            label="可用插值变量"
+            label={t("settings.host.variablesLabel")}
             hint={PROMPT_PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ")}
           />
           <PromptEditorField
-            label="Agent Auto 提示词模板"
-            hint="全自动模式下的系统 Prompt 模板，留空使用内置默认。支持变量插值。"
+            label={t("settings.host.autoPromptLabel")}
+            hint={t("settings.host.autoPromptHint")}
             value={values.agentAutoPrompt ?? ""}
-            actionLabel="恢复内置 Auto 模板"
+            actionLabel={t("settings.host.autoPromptAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空使用内置默认模板..."
+            placeholder={t("settings.host.promptPlaceholder")}
             onAction={() => {
               void settings.save(
                 { ...values, agentAutoPrompt: DEFAULT_AGENT_AUTO_PROMPT },
@@ -632,13 +686,13 @@ export function HostSettingsScreen({
             }}
           />
           <PromptEditorField
-            label="Agent Plan 提示词模板"
-            hint="规划审查模式下的系统 Prompt 模板，留空使用内置默认。支持变量插值。"
+            label={t("settings.host.planPromptLabel")}
+            hint={t("settings.host.planPromptHint")}
             value={values.agentPlanPrompt ?? ""}
-            actionLabel="恢复内置 Plan 模板"
+            actionLabel={t("settings.host.planPromptAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空使用内置默认模板..."
+            placeholder={t("settings.host.promptPlaceholder")}
             onAction={() => {
               void settings.save(
                 { ...values, agentPlanPrompt: DEFAULT_AGENT_PLAN_PROMPT },
@@ -653,13 +707,13 @@ export function HostSettingsScreen({
             }}
           />
           <PromptEditorField
-            label="Agent Review 独立审查提示词模板"
-            hint="代码审查阶段（independent-review）的系统 Prompt 模板，留空使用内置默认。支持变量插值。"
+            label={t("settings.host.reviewPromptLabel")}
+            hint={t("settings.host.reviewPromptHint")}
             value={values.agentReviewPrompt ?? ""}
-            actionLabel="恢复内置 Review 模板"
+            actionLabel={t("settings.host.reviewPromptAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空使用内置默认模板..."
+            placeholder={t("settings.host.promptPlaceholder")}
             onAction={() => {
               void settings.save(
                 { ...values, agentReviewPrompt: DEFAULT_AGENT_REVIEW_PROMPT },
@@ -676,17 +730,17 @@ export function HostSettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="调度与资源 (Scheduling)">
+      <SettingsSection title={t("settings.sections.scheduling")}>
         <SettingsCard>
           <SettingsSelect
-            label="轮询间隔"
+            label={t("settings.host.pollIntervalLabel")}
             value={String(values.pollIntervalSeconds)}
             options={intervalOptions as any}
             disabled={settings.saving}
             onValueChange={changeInterval}
           />
           <SettingsSelect
-            label="证据保留周期"
+            label={t("settings.host.retentionLabel")}
             value={String(values.evidenceRetentionDays)}
             options={retentionOptions as any}
             disabled={settings.saving}
@@ -695,16 +749,16 @@ export function HostSettingsScreen({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="已发现项目 (Discovered Projects)">
+      <SettingsSection title={t("settings.sections.discoveredProjects")}>
         <SettingsCard>
           {diagnostics.length === 0 ? (
-            <SettingsRow label="未检测到 Git 项目">
-              <Text style={mutedColor}>Paseo 当前未注册任何 Git 项目</Text>
+            <SettingsRow label={t("settings.host.noProjectsLabel")}>
+              <Text style={mutedColor}>{t("settings.host.noProjectsHint")}</Text>
             </SettingsRow>
           ) : (
             diagnostics.map((proj) => {
               const authorized = values.projects[proj.projectId]?.enabled ?? false;
-              const statusText = formatProjectDiagnosticHint(proj);
+              const statusText = formatProjectDiagnosticHint(proj, t);
 
               return (
                 <SettingsRow
@@ -721,7 +775,7 @@ export function HostSettingsScreen({
                     />
                     <SettingsAction
                       label=""
-                      actionLabel="详情"
+                      actionLabel={t("settings.host.detailsAction")}
                       onPress={() => setSelectedProjectId(proj.projectId)}
                     />
                   </View>
@@ -733,7 +787,7 @@ export function HostSettingsScreen({
       </SettingsSection>
 
       <Modal
-        title={pendingConfirm?.title ?? "确认操作"}
+        title={pendingConfirm?.title ?? t("settings.confirm.defaultTitle")}
         open={Boolean(pendingConfirm)}
         onOpenChange={(open) => {
           if (!open && !confirming) setPendingConfirm(null);
@@ -757,7 +811,9 @@ export function HostSettingsScreen({
                 borderColor: theme.colors.border,
               }}
             >
-              <Text style={[mutedColor, { fontSize: 13, fontWeight: "500" }]}>取消</Text>
+              <Text style={[mutedColor, { fontSize: 13, fontWeight: "500" }]}>
+                {t("settings.confirm.cancel")}
+              </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -786,7 +842,9 @@ export function HostSettingsScreen({
                   fontWeight: "600",
                 }}
               >
-                {confirming ? "处理中..." : (pendingConfirm?.confirmLabel ?? "确认")}
+                {confirming
+                  ? t("settings.confirm.processing")
+                  : (pendingConfirm?.confirmLabel ?? t("settings.confirm.confirm"))}
               </Text>
             </Pressable>
           </View>

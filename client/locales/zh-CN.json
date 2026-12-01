@@ -1,0 +1,378 @@
+{
+  "plugin": {
+    "name": "Gitea Workflow",
+    "openWorkbench": "打开 Gitea Workflow"
+  },
+  "workbench": {
+    "tabDag": "DAG 工作流",
+    "tabReview": "审查卡片"
+  },
+  "workflowRuns": {
+    "title": "工作流运行",
+    "refresh": "刷新",
+    "backToList": "← 返回列表",
+    "emptyList": "当前工作区暂无运行中或已完成的工作流。",
+    "selectRun": "选择一个工作流运行以查看详情",
+    "loadingRun": "正在加载运行详情...",
+    "cancelRun": "取消运行",
+    "resumeRun": "恢复运行",
+    "interactionRequested": "需要人工交互",
+    "interactionDefaultPrompt": "工作流需要您的输入以继续执行：",
+    "interactionPlaceholder": "输入您的回复...",
+    "sendReply": "发送回复",
+    "dagStepsHeader": "DAG 执行步骤",
+    "stepHeading": "{{index}}. {{stepId}} (#{{attempt}})",
+    "stepReason": "原因：{{reason}}",
+    "viewSubagent": "查看子代理",
+    "viewChat": "查看对话",
+    "approve": "批准",
+    "deny": "拒绝",
+    "retryStep": "重试步骤",
+    "staticHarnessBadge": "静态 · {{providerWithModel}}",
+    "denyReason": "已在工作流运行面板中拒绝",
+    "status": {
+      "queued": "排队中",
+      "pending": "待执行",
+      "running": "运行中",
+      "waiting_approval": "等待审批",
+      "blocked": "已阻塞",
+      "succeeded": "已成功",
+      "failed": "已失败",
+      "cancelled": "已取消",
+      "skipped": "已跳过",
+      "unknown": "未知"
+    },
+    "toast": {
+      "inspectFailed": "获取工作流运行详情失败",
+      "cancelled": "工作流已取消",
+      "cancelFailed": "取消运行失败",
+      "resumed": "工作流已恢复",
+      "resumeFailed": "恢复运行失败",
+      "stepApproved": "步骤已批准",
+      "stepDenied": "步骤已拒绝",
+      "approvalFailed": "提交审批失败",
+      "stepRetried": "已重新触发步骤",
+      "retryFailed": "重试步骤失败",
+      "interactionResumed": "已提交交互回复并恢复运行",
+      "interactionFailed": "发送回复失败"
+    }
+  },
+  "reviewPanel": {
+    "allProjects": "全部",
+    "emptyTitle": "暂无活跃的 Gitea 任务",
+    "emptySubtitle": "已授权仓库中带有 \"Agent Auto\" 或 \"Agent Plan\" 标签的 Issue 将自动显示在这里。",
+    "tabs": {
+      "discussion": "对话",
+      "artifacts": "产物",
+      "evidence": "验证",
+      "audit": "审计"
+    },
+    "interaction": {
+      "defaultQuestion": "需要支持哪些数据库？",
+      "placeholder": "输入回复...",
+      "sending": "发送中...",
+      "send": "发送回复",
+      "sent": "✓ 已发送回复",
+      "missingContext": "发送失败: 缺少项目或工作区上下文",
+      "sendFailed": "发送失败: {{error}}"
+    },
+    "preview": {
+      "label": "实时沙箱应用",
+      "openApp": "打开应用 ↗"
+    },
+    "hibernated": {
+      "label": "沙箱服务已休眠 (空闲 > 24H)",
+      "subtitle": "为节省资源，开发服务已自动停止。发起新一轮审查迭代时将自动重启。"
+    },
+    "reviewBadges": {
+      "staticTitle": "阶段 1：静态代码审查",
+      "staticDefaultSummary": "已审计",
+      "dynamicTitle": "阶段 2：沙箱动态审查",
+      "dynamicViewports": "已验证 {{count}} 个视口",
+      "dynamicDefault": "运行时测试矩阵已通过"
+    },
+    "matrix": {
+      "title": "逻辑验证矩阵",
+      "passed": "✓ {{count}} 通过",
+      "failed": "✕ {{count}} 失败",
+      "input": "输入",
+      "expected": "预期",
+      "actual": "实际"
+    },
+    "taskCard": {
+      "prOpened": "PR 已创建",
+      "collapseDetails": "▴ 收起详情",
+      "viewFullIssue": "▾ 查看完整 Issue",
+      "diffTitle": "已验证的代码变更",
+      "filesTouched": "涉及 {{count}} 个文件",
+      "approveAndCreatePr": "✓ 批准并创建 PR",
+      "requestChanges": "✕ 请求修改"
+    },
+    "taskStates": {
+      "queued": "排队中",
+      "worktree_creating": "创建工作树",
+      "coding": "编码中",
+      "static_reviewing": "静态审查",
+      "sandbox_provisioning": "准备沙箱",
+      "dynamic_reviewing": "动态审查",
+      "shipping": "交付 PR",
+      "self_review": "自检中",
+      "screenshotting": "采集截图",
+      "pr_creating": "创建 PR",
+      "pending_human_review": "待人工审查",
+      "done": "已完成",
+      "failed": "已失败"
+    },
+    "status": {
+      "approved": "✓ 任务已批准！Gitea Issue 已更新且 PR 已交付。",
+      "approveFailed": "批准任务失败: {{error}}",
+      "rejected": "已将审查反馈退回给 Agent 处理。",
+      "rejectFailed": "退回任务失败: {{error}}",
+      "error": "错误: {{error}}",
+      "unknownError": "未知错误"
+    },
+    "audit": {
+      "claimedTitle": "Issue 已认领",
+      "claimedDesc": "认领 Issue #{{issueNumber}}",
+      "claimedFallback": "认领任务",
+      "stepTitle": "步骤: {{stepId}}",
+      "harnessSummary": "Harness: {{role}} · {{tier}} ({{providerWithModel}})"
+    }
+  },
+  "auditTimeline": {
+    "empty": "暂无审计记录"
+  },
+  "feedbackDialog": {
+    "badge": "修改请求",
+    "title": "指导 Agent 的下一轮迭代",
+    "subtitle": "请提供可执行的修改意见，Agent 将在现有工作树中继续修复问题。",
+    "quickTagsLabel": "快捷标签：",
+    "tags": {
+      "visual": "🎨 视觉 / CSS 缺陷",
+      "unitTest": "🧪 缺少单元测试",
+      "edgeCase": "⚠️ 未处理边界条件",
+      "performance": "⚡ 性能回退",
+      "docs": "📝 文档 / 命名规范"
+    },
+    "placeholder": "描述发现的缺陷、预期行为或需要补充的测试用例...",
+    "charCount": "{{count}} 字符",
+    "cancel": "取消",
+    "submit": "派发修复给 Agent"
+  },
+  "screenshotGallery": {
+    "emptyTitle": "暂无视觉验证截图",
+    "emptySubtitle": "开发服务启动后将自动采集多端截图。",
+    "closeZoom": "✕ 关闭",
+    "zoomHint": "点击放大",
+    "clickToEnlarge": "🔍 点击放大",
+    "capturedToDisk": "截图已保存至本地磁盘"
+  },
+  "settings": {
+    "loading": "正在加载配置...",
+    "loadFailed": "配置加载失败",
+    "retry": "重试",
+    "reload": "重新加载",
+    "inheritGlobal": "继承全局默认",
+    "legacyPolicy": "旧版兼容策略 ({{value}})",
+    "workflowPolicies": {
+      "directPrRecommended": "直通 PR (0 卡点 · 推荐)",
+      "directPr": "直通 PR (0 卡点)",
+      "grillPlan": "质询方案确认 (1 卡点 · Grilling)"
+    },
+    "repairCycles": {
+      "0": "0 次 (不自动返修)",
+      "1": "1 次",
+      "2": "2 次 (默认)",
+      "3": "3 次",
+      "4": "4 次",
+      "5": "5 次"
+    },
+    "intervals": {
+      "30": "30 秒",
+      "60": "60 秒 (默认)",
+      "120": "120 秒",
+      "300": "300 秒"
+    },
+    "retentions": {
+      "30": "30 天",
+      "90": "90 天 (推荐)",
+      "180": "180 天",
+      "365": "365 天"
+    },
+    "changeModes": {
+      "defaultPermissions": "默认权限 (Default Permissions)",
+      "autoReview": "自动审查 (Auto-review)",
+      "fullAccessNoPrompt": "完全访问 (Full Access - 免确认)",
+      "autoMode": "自动模式 (Auto mode)",
+      "acceptEdits": "接受文件修改 (Accept File Edits)",
+      "bypassPermissions": "跳过权限确认 (Bypass Permissions)",
+      "planMode": "计划模式 (Plan Mode)",
+      "build": "构建与执行模式 (Build)",
+      "fullAccessBuild": "完全访问 (Full Access - 自动映射为 Build)",
+      "defaultMode": "默认模式 (Default)",
+      "fullAccess": "完全访问 (Full Access)"
+    },
+    "harness": {
+      "connected": "已连接 · {{count}} 个专家角色就绪",
+      "disabled": "未启用 · 自动回退静态引擎配置",
+      "modeLabel": "Agent Harness 编排模式",
+      "statusLabel": "Agent Harness 状态",
+      "modes": {
+        "auto": "自动托管 (按阶段路由角色、引擎与切片)",
+        "providerLocked": "锁定引擎 (仅由 Harness 路由档位与切片)",
+        "disabled": "停用联动 (仅使用静态配置)"
+      },
+      "projectModes": {
+        "auto": "自动托管 (角色 + 引擎 + 切片)",
+        "providerLocked": "锁定引擎 (仅路由档位与切片)",
+        "disabled": "停用联动 (静态配置)"
+      }
+    },
+    "identities": {
+      "noCredentials": "未配凭据",
+      "tokenAndSsh": "Token + SSH",
+      "tokenReady": "Token 就绪",
+      "sshOnly": "仅 SSH (缺 API Token)",
+      "autoMatch": "自动匹配 (优先 Team Collab / tea 默认)",
+      "inheritIdentity": "继承全局默认身份",
+      "currentSelected": "当前已选 ({{value}})",
+      "rosterConnected": "Team Collab 已连接 · 共 {{count}} 个可选 Gitea 身份",
+      "rosterTea": "本机探测到 {{count}} 个 tea 登录身份",
+      "syncFailed": "同步本机账号失败"
+    },
+    "diagnostics": {
+      "connected": "已连接 ({{auth}}) · {{count}} 个待办",
+      "teamSuffix": " · Team: {{preset}} ({{rolesCount}})",
+      "missingToken": "未找到 Gitea Token",
+      "nonGiteaRemote": "非 Gitea 远端"
+    },
+    "confirm": {
+      "defaultTitle": "确认操作",
+      "enableAutomationTitle": "开启自动化处理",
+      "enableAutomationMessage": "开启后将自动处理授权项目中有触发标签 (Agent Auto / Agent Plan) 的 Issue 并创建工作树。是否确认开启？",
+      "enableAutomationConfirm": "确认开启",
+      "authorizeProjectTitle": "授权项目自动化",
+      "authorizeProjectMessage": "是否确认授权项目 {{projectId}} 自动执行匹配的 Issue？",
+      "authorizeProjectConfirm": "确认授权",
+      "cancel": "取消",
+      "confirm": "确认",
+      "processing": "处理中..."
+    },
+    "sections": {
+      "automation": "自动化 (Automation)",
+      "identity": "Gitea 身份与归属 (Gitea Identity)",
+      "triggerLabels": "触发标签与模式 (Trigger Labels & Modes)",
+      "agentModel": "执行引擎与模型 (Agent & Model)",
+      "customPrompts": "提示词自定义 (Custom Prompts)",
+      "scheduling": "调度与资源 (Scheduling)",
+      "discoveredProjects": "已发现项目 (Discovered Projects)",
+      "projectConfig": "项目配置: {{name}}",
+      "promptOverrides": "提示词覆盖 (Prompt Overrides)",
+      "diagnostics": "诊断信息 (Read-Only)"
+    },
+    "host": {
+      "enabledLabel": "自动处理 Issue",
+      "enabledHint": "开启后，仅处理已授权项目中带有 Agent Auto 或 Agent Plan 标签的 Issue",
+      "policyLabel": "默认工作流策略",
+      "policyHint": "Issue 未附带 agent-auto / agent-plan 标签时的默认流程控制",
+      "repairLabel": "自动返修轮数上限",
+      "repairHint": "测试失败或独立审查未通过时，同会话自动返修上限；超限后创建 [WIP] PR",
+      "baseBranchLabel": "全局默认基准分支 (Base Branch)",
+      "baseBranchHint": "未配置项目级分支时回落使用，如 main、develop。留空则自动探测远端 HEAD",
+      "identityLabel": "默认 Gitea 执行身份",
+      "identityHint": "用于拉取 Issue、写入 Worktree Git 提交作者、推送分支及创建 PR；凭据统一复用 Team Collab 名录与本机 tea 登录项",
+      "preferAssigneeLabel": "优先匹配 Issue 指派人 (Assignee)",
+      "preferAssigneeHint": "开启后，若 Issue 指派人匹配本机已启用且具备有效 Token 的成员身份，自动以该成员身份认领、提交与提 PR；未指派或未匹配时回退至默认身份",
+      "syncLabel": "成员名录同步",
+      "syncAction": "同步本机账号",
+      "syncingAction": "同步中...",
+      "agentAutoLabel": "Agent Auto (全自动模式)",
+      "agentAutoHint": "添加 Issue 标签 agent-auto 或 agent:auto。认领后按 TDD 完成编码、测试校验、独立双轴审查（含自动返修）并创建 PR，全程 0 人工卡点。",
+      "agentPlanLabel": "Agent Plan (规划审查模式)",
+      "agentPlanHint": "添加 Issue 标签 agent-plan 或 agent:plan。先输出 Grilling 关键决策质询与模块方案，经单次人工确认后自动完成编码、独立审查与 PR 交付。",
+      "providerLabel": "Agent 引擎",
+      "providerHint": "执行自动化开发任务的代码智能代理",
+      "providerClaudeRecommended": "Claude Code (推荐)",
+      "modelLabel": "指定模型 (可选)",
+      "modelHint": "留空时按 Agent Harness 四档矩阵自动匹配（如 pro、flash、gemini-4-argon）",
+      "changeModeLabel": "Agent 运行模式 (Change Mode)",
+      "changeModeHint": "配置 Agent 的执行与审批模式，如 Codex 的 Full Access 等",
+      "variablesLabel": "可用插值变量",
+      "autoPromptLabel": "Agent Auto 提示词模板",
+      "autoPromptHint": "全自动模式下的系统 Prompt 模板，留空使用内置默认。支持变量插值。",
+      "autoPromptAction": "恢复内置 Auto 模板",
+      "planPromptLabel": "Agent Plan 提示词模板",
+      "planPromptHint": "规划审查模式下的系统 Prompt 模板，留空使用内置默认。支持变量插值。",
+      "planPromptAction": "恢复内置 Plan 模板",
+      "reviewPromptLabel": "Agent Review 独立审查提示词模板",
+      "reviewPromptHint": "代码审查阶段（independent-review）的系统 Prompt 模板，留空使用内置默认。支持变量插值。",
+      "reviewPromptAction": "恢复内置 Review 模板",
+      "promptPlaceholder": "留空使用内置默认模板...",
+      "pollIntervalLabel": "轮询间隔",
+      "retentionLabel": "证据保留周期",
+      "noProjectsLabel": "未检测到 Git 项目",
+      "noProjectsHint": "Paseo 当前未注册任何 Git 项目",
+      "detailsAction": "详情"
+    },
+    "project": {
+      "enabledLabel": "允许自动执行任务",
+      "enabledHint": "仅当开启且 Issue 包含触发标签 (Agent Auto / Agent Plan) 时自动派发 Agent",
+      "baseBranchLabel": "默认基准分支 (Base Branch)",
+      "baseBranchHint": "切出任务工作区的源分支以及 PR 交付的目标分支，如 develop、main。留空则继承全局或探测远端",
+      "identityLabel": "项目 Gitea 身份覆盖 (可选)",
+      "identityHint": "留空继承全局默认 Gitea 执行身份；指定后该项目固定优先使用此账号拉取与交付",
+      "assigneeLabel": "指派人动态匹配覆盖 (可选)",
+      "assigneeHint": "留空继承全局“优先匹配 Issue 指派人”开关",
+      "assigneeOn": "开启 (优先按 Issue 指派人切换身份)",
+      "assigneeOff": "关闭 (严格固定使用项目/全局所选身份)",
+      "policyLabel": "工作流策略覆盖 (可选)",
+      "policyHint": "留空继承全局默认工作流策略",
+      "harnessModeLabel": "Harness 模式覆盖 (可选)",
+      "harnessModeHint": "留空继承全局配置",
+      "providerLabel": "执行引擎覆盖 (可选)",
+      "providerHint": "留空继承全局配置",
+      "reviewProviderLabel": "独立审查引擎覆盖 (可选)",
+      "reviewProviderHint": "留空时保持 Agent Harness 审查专家异构引擎（默认 Antigravity）",
+      "changeModeLabel": "模式覆盖 (Change Mode)",
+      "changeModeHint": "留空继承全局配置，如覆盖为 Codex 的 Full Access 等",
+      "modelLabel": "模型覆盖 (可选)",
+      "modelHint": "留空时继承全局配置或按 Agent Harness 四档矩阵自动匹配（如 pro、flash、gemini-4-argon）",
+      "autoPromptLabel": "Agent Auto 提示词覆盖 (可选)",
+      "planPromptLabel": "Agent Plan 提示词覆盖 (可选)",
+      "reviewPromptLabel": "Agent Review 提示词覆盖 (可选)",
+      "promptHint": "留空继承全局配置。若需完全重置为继承全局，可点击下方清除覆盖",
+      "promptPlaceholder": "留空继承全局配置...",
+      "fillAutoAction": "填充默认 Auto 模板",
+      "fillPlanAction": "填充默认 Plan 模板",
+      "fillReviewAction": "填充默认 Review 模板",
+      "clearOverridesAction": "清除覆盖（恢复继承）",
+      "giteaUrlLabel": "Gitea 地址",
+      "unknown": "未知",
+      "repoLabel": "仓库坐标",
+      "unresolved": "未解析",
+      "authSourceLabel": "认证来源",
+      "authNone": "无",
+      "connectionLabel": "连通状态",
+      "connectionStates": {
+        "connected": "已连接",
+        "unauthorized": "未授权",
+        "unreachable": "不可达",
+        "not_gitea": "非 Gitea 远端",
+        "unknown": "未知"
+      },
+      "activeIdentityLabel": "当前生效身份",
+      "diagnosticDetailLabel": "诊断详情",
+      "agentTeamLabel": "工作区 Agent Team",
+      "agentTeamValue": "{{slug}} · {{preset}} ({{count}} 角色)",
+      "backToList": "返回项目列表"
+    }
+  },
+  "previewShell": {
+    "tabs": {
+      "dag": "DAG 工作流",
+      "review": "审查卡片",
+      "settings": "插件设置"
+    },
+    "disclaimer": "虚构 Acme 演示数据 · 非真实工作区"
+  }
+}

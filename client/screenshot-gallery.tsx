@@ -1,6 +1,8 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, StyleSheet, Pressable, Image, Modal } from "react-native";
+import { useTranslation } from "@getpaseo/plugin/client";
 import type { ScreenshotMetadata } from "../shared/types.js";
+import { messages } from "./messages.js";
 
 export interface ScreenshotGalleryProps {
   screenshots: ScreenshotMetadata[];
@@ -34,6 +36,7 @@ const TabButton = React.memo(function TabButton({
 });
 
 export function ScreenshotGallery({ screenshots }: ScreenshotGalleryProps) {
+  const { t } = useTranslation(messages);
   const [selectedId, setSelectedId] = useState<string>(screenshots[0]?.id ?? "");
   const [isZoomed, setIsZoomed] = useState(false);
 
@@ -67,10 +70,8 @@ export function ScreenshotGallery({ screenshots }: ScreenshotGalleryProps) {
     return (
       <View style={styles.emptyContainer}>
         <Text style={styles.emptyIcon}>🖼️</Text>
-        <Text style={styles.emptyTitle}>No Visual Proof Available</Text>
-        <Text style={styles.emptySubtitle}>
-          Screenshots will be automatically captured once dev server starts.
-        </Text>
+        <Text style={styles.emptyTitle}>{t("screenshotGallery.emptyTitle")}</Text>
+        <Text style={styles.emptySubtitle}>{t("screenshotGallery.emptySubtitle")}</Text>
       </View>
     );
   }
@@ -98,20 +99,24 @@ export function ScreenshotGallery({ screenshots }: ScreenshotGalleryProps) {
       </View>
 
       {/* Main Preview Container */}
-      <Pressable style={styles.previewBox} onPress={openZoom} accessibilityHint="Click to zoom in">
+      <Pressable
+        style={styles.previewBox}
+        onPress={openZoom}
+        accessibilityHint={t("screenshotGallery.zoomHint")}
+      >
         {imageSource ? (
           <Image source={imageSource} style={styles.imagePreview} resizeMode="contain" />
         ) : (
           <View style={styles.placeholderContainer}>
             <Text style={styles.placeholderIcon}>📸</Text>
-            <Text style={styles.placeholderText}>Screenshot captured to disk</Text>
+            <Text style={styles.placeholderText}>{t("screenshotGallery.capturedToDisk")}</Text>
             <Text style={styles.pathText}>{active.relativePath}</Text>
           </View>
         )}
 
         {/* Hover/Overlay affordance */}
         <View style={styles.zoomAffordance}>
-          <Text style={styles.zoomAffordanceText}>🔍 Click to Enlarge</Text>
+          <Text style={styles.zoomAffordanceText}>{t("screenshotGallery.clickToEnlarge")}</Text>
         </View>
       </Pressable>
 
@@ -126,7 +131,7 @@ export function ScreenshotGallery({ screenshots }: ScreenshotGalleryProps) {
               </Text>
             </View>
             <Pressable style={styles.closeBtn} onPress={closeZoom}>
-              <Text style={styles.closeBtnText}>✕ Close</Text>
+              <Text style={styles.closeBtnText}>{t("screenshotGallery.closeZoom")}</Text>
             </Pressable>
           </View>
           <View style={styles.modalImageContainer}>

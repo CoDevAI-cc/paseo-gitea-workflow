@@ -1,6 +1,33 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+vi.mock("@getpaseo/plugin/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@getpaseo/plugin/client")>();
+  const { default: zhCN } = await import("../client/locales/zh-CN.json");
+  const translate = (key: string, params?: Record<string, string | number>) => {
+    let cursor: unknown = zhCN;
+    for (const part of key.split(".")) {
+      if (cursor && typeof cursor === "object" && part in (cursor as Record<string, unknown>)) {
+        cursor = (cursor as Record<string, unknown>)[part];
+      } else {
+        return key;
+      }
+    }
+    let text = typeof cursor === "string" ? cursor : key;
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        text = text.replaceAll(`{{${k}}}`, String(v));
+      }
+    }
+    return text;
+  };
+  return {
+    ...actual,
+    defineTranslations: (config: unknown) => config,
+    useTranslation: () => ({ t: translate, locale: "zh-CN" }),
+  };
+});
+
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsSection: ({ title, children }: any) => (
     <div data-testid="settings-section">

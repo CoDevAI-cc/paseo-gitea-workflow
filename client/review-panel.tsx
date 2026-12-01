@@ -9,13 +9,14 @@ import {
   Linking,
   TextInput,
 } from "react-native";
-import { useRpc, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import { useRpc, useTranslation, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
 import { approveTaskRpc, listTasksRpc, rejectTaskRpc } from "../shared/contracts.js";
 import {
   workflowInteractionRespondRpc,
   workflowRunInspectRpc,
 } from "../shared/workflow-rpc-contracts.js";
 import type { GiteaWorkflowTask, TestMatrixEvidence, ReviewSignOff } from "../shared/types.js";
+import { messages, type GiteaWorkflowTranslateFn } from "./messages.js";
 import { ScreenshotGallery } from "./screenshot-gallery.js";
 import { FeedbackDialog } from "./feedback-dialog.js";
 import { AuditTimeline, type AuditTimelineEvent } from "./audit-timeline.js";
@@ -90,6 +91,7 @@ const ProjectFilterPill = React.memo(function ProjectFilterPill({
 });
 
 function PreviewUrlBar({ url }: { url: string }) {
+  const { t } = useTranslation(messages);
   const handleOpen = useCallback(() => {
     Linking.openURL(url).catch((err) => {
       console.warn("Failed to open preview URL:", err);
@@ -101,28 +103,27 @@ function PreviewUrlBar({ url }: { url: string }) {
       <View style={styles.previewLeft}>
         <View style={styles.livePulseDot} />
         <View style={styles.previewInfo}>
-          <Text style={styles.previewLabel}>LIVE SANDBOX APP</Text>
+          <Text style={styles.previewLabel}>{t("reviewPanel.preview.label")}</Text>
           <Text style={styles.previewUrlText} numberOfLines={1}>
             {url}
           </Text>
         </View>
       </View>
       <Pressable style={styles.previewOpenBtn} onPress={handleOpen}>
-        <Text style={styles.previewOpenBtnText}>Open App ↗</Text>
+        <Text style={styles.previewOpenBtnText}>{t("reviewPanel.preview.openApp")}</Text>
       </Pressable>
     </View>
   );
 }
 
 function HibernatedServiceBar() {
+  const { t } = useTranslation(messages);
   return (
     <View style={styles.hibernatedBar}>
       <Text style={styles.hibernatedIcon}>⏸</Text>
       <View style={styles.previewInfo}>
-        <Text style={styles.hibernatedLabel}>SANDBOX SERVICE HIBERNATED (IDLE &gt; 24H)</Text>
-        <Text style={styles.hibernatedSub}>
-          Dev service auto-stopped to conserve resources. Will restart on new review iteration.
-        </Text>
+        <Text style={styles.hibernatedLabel}>{t("reviewPanel.hibernated.label")}</Text>
+        <Text style={styles.hibernatedSub}>{t("reviewPanel.hibernated.subtitle")}</Text>
       </View>
     </View>
   );
@@ -130,9 +131,10 @@ function HibernatedServiceBar() {
 
 function formatStaticReviewSubtitle(
   staticReview: NonNullable<ReviewSignOff["staticReview"]>,
+  t: GiteaWorkflowTranslateFn,
 ): string {
   const modelPart = staticReview.model || "antigravity/gemini-4-carbon";
-  const summaryPart = staticReview.summary || "Audited";
+  const summaryPart = staticReview.summary || t("reviewPanel.reviewBadges.staticDefaultSummary");
   if (!staticReview.role) {
     return `${modelPart} · ${summaryPart}`;
   }
@@ -142,17 +144,22 @@ function formatStaticReviewSubtitle(
   return `${roleLabel} · ${modelPart} · ${summaryPart}`;
 }
 
-function formatStepAuditDescription(step: any): string | undefined {
+function formatStepAuditDescription(step: any, t: GiteaWorkflowTranslateFn): string | undefined {
   if (step.skipReason) return step.skipReason;
   if (step.failureReason) return step.failureReason;
   if (!step.harness) return undefined;
   const providerWithModel = step.harness.model
     ? `${step.harness.provider}/${step.harness.model}`
     : step.harness.provider;
-  return `Harness: ${step.harness.role} · ${step.harness.tier} (${providerWithModel})`;
+  return t("reviewPanel.audit.harnessSummary", {
+    role: step.harness.role,
+    tier: step.harness.tier,
+    providerWithModel,
+  });
 }
 
 function DualReviewBadgeRow({ signOff }: { signOff?: ReviewSignOff | null }) {
+  const { t } = useTranslation(messages);
   if (!signOff?.staticReview && !signOff?.dynamicReview) return null;
 
   return (
@@ -161,9 +168,9 @@ function DualReviewBadgeRow({ signOff }: { signOff?: ReviewSignOff | null }) {
         <View style={styles.reviewPill}>
           <Text style={styles.reviewPillIcon}>{signOff.staticReview.passed ? "🟢" : "🔴"}</Text>
           <View style={styles.reviewPillContent}>
-            <Text style={styles.reviewPillTitle}>Stage 1: Static Code Review</Text>
+            <Text style={styles.reviewPillTitle}>{t("reviewPanel.reviewBadges.staticTitle")}</Text>
             <Text style={styles.reviewPillSub} numberOfLines={1}>
-              {formatStaticReviewSubtitle(signOff.staticReview)}
+              {formatStaticReviewSubtitle(signOff.staticReview, t)}
             </Text>
           </View>
         </View>
@@ -173,11 +180,13 @@ function DualReviewBadgeRow({ signOff }: { signOff?: ReviewSignOff | null }) {
         <View style={styles.reviewPill}>
           <Text style={styles.reviewPillIcon}>{signOff.dynamicReview.passed ? "🟢" : "🔴"}</Text>
           <View style={styles.reviewPillContent}>
-            <Text style={styles.reviewPillTitle}>Stage 2: Sandbox Dynamic Review</Text>
+            <Text style={styles.reviewPillTitle}>{t("reviewPanel.reviewBadges.dynamicTitle")}</Text>
             <Text style={styles.reviewPillSub} numberOfLines={1}>
               {signOff.dynamicReview.screenshotsCount
-                ? `${signOff.dynamicReview.screenshotsCount} Viewports Verified`
-                : "Runtime Test Matrix Passed"}
+                ? t("reviewPanel.reviewBadges.dynamicViewports", {
+                    count: signOff.dynamicReview.screenshotsCount,
+                  })
+                : t("reviewPanel.reviewBadges.dynamicDefault")}
             </Text>
           </View>
         </View>
@@ -187,18 +196,23 @@ function DualReviewBadgeRow({ signOff }: { signOff?: ReviewSignOff | null }) {
 }
 
 function TestMatrixView({ matrix }: { matrix: TestMatrixEvidence }) {
+  const { t } = useTranslation(messages);
   return (
     <View style={styles.matrixContainer}>
       <View style={styles.matrixHeader}>
-        <Text style={styles.matrixTitle}>Logic Verification Matrix</Text>
+        <Text style={styles.matrixTitle}>{t("reviewPanel.matrix.title")}</Text>
         <Text style={styles.matrixCommand} numberOfLines={1}>
           {matrix.command}
         </Text>
       </View>
       <View style={styles.matrixStatsRow}>
-        <Text style={styles.matrixStatPass}>✓ {matrix.totalPassed} Passed</Text>
+        <Text style={styles.matrixStatPass}>
+          {t("reviewPanel.matrix.passed", { count: matrix.totalPassed })}
+        </Text>
         {matrix.totalFailed > 0 && (
-          <Text style={styles.matrixStatFail}>✕ {matrix.totalFailed} Failed</Text>
+          <Text style={styles.matrixStatFail}>
+            {t("reviewPanel.matrix.failed", { count: matrix.totalFailed })}
+          </Text>
         )}
         <Text style={styles.matrixStatDuration}>{matrix.durationMs}ms</Text>
       </View>
@@ -213,15 +227,15 @@ function TestMatrixView({ matrix }: { matrix: TestMatrixEvidence }) {
             </View>
             <View style={styles.caseIoGrid}>
               <View style={styles.caseIoCol}>
-                <Text style={styles.caseIoLabel}>Input</Text>
+                <Text style={styles.caseIoLabel}>{t("reviewPanel.matrix.input")}</Text>
                 <Text style={styles.caseIoVal}>{c.input}</Text>
               </View>
               <View style={styles.caseIoCol}>
-                <Text style={styles.caseIoLabel}>Expected</Text>
+                <Text style={styles.caseIoLabel}>{t("reviewPanel.matrix.expected")}</Text>
                 <Text style={styles.caseIoVal}>{c.expected}</Text>
               </View>
               <View style={styles.caseIoCol}>
-                <Text style={styles.caseIoLabel}>Actual</Text>
+                <Text style={styles.caseIoLabel}>{t("reviewPanel.matrix.actual")}</Text>
                 <Text style={styles.caseIoVal}>{c.actual}</Text>
               </View>
             </View>
@@ -240,7 +254,44 @@ interface TaskCardProps {
   onOpenFeedback: () => void;
 }
 
+function formatTaskStateLabel(
+  state: GiteaWorkflowTask["state"],
+  t: GiteaWorkflowTranslateFn,
+): string {
+  switch (state) {
+    case "queued":
+      return t("reviewPanel.taskStates.queued");
+    case "worktree_creating":
+      return t("reviewPanel.taskStates.worktree_creating");
+    case "coding":
+      return t("reviewPanel.taskStates.coding");
+    case "static_reviewing":
+      return t("reviewPanel.taskStates.static_reviewing");
+    case "sandbox_provisioning":
+      return t("reviewPanel.taskStates.sandbox_provisioning");
+    case "dynamic_reviewing":
+      return t("reviewPanel.taskStates.dynamic_reviewing");
+    case "shipping":
+      return t("reviewPanel.taskStates.shipping");
+    case "self_review":
+      return t("reviewPanel.taskStates.self_review");
+    case "screenshotting":
+      return t("reviewPanel.taskStates.screenshotting");
+    case "pr_creating":
+      return t("reviewPanel.taskStates.pr_creating");
+    case "pending_human_review":
+      return t("reviewPanel.taskStates.pending_human_review");
+    case "done":
+      return t("reviewPanel.taskStates.done");
+    case "failed":
+      return t("reviewPanel.taskStates.failed");
+    default:
+      return String(state).replace(/_/g, " ");
+  }
+}
+
 function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: TaskCardProps) {
+  const { t } = useTranslation(messages);
   const [isDescExpanded, setIsDescExpanded] = useState(false);
   const toggleDesc = useCallback(() => setIsDescExpanded((p) => !p), []);
 
@@ -256,7 +307,7 @@ function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: 
     <View style={styles.taskCard}>
       <View style={styles.metaRow}>
         <View style={badgeStyle}>
-          <Text style={styles.badgeText}>{task.state.replace(/_/g, " ")}</Text>
+          <Text style={styles.badgeText}>{formatTaskStateLabel(task.state, t)}</Text>
         </View>
         <View style={styles.repoPill}>
           <Text style={styles.repoLabel}>
@@ -265,7 +316,7 @@ function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: 
         </View>
         {task.prUrl ? (
           <View style={styles.prBadge}>
-            <Text style={styles.prBadgeText}>PR OPENED</Text>
+            <Text style={styles.prBadgeText}>{t("reviewPanel.taskCard.prOpened")}</Text>
           </View>
         ) : null}
       </View>
@@ -290,7 +341,9 @@ function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: 
           </Text>
           <Pressable onPress={toggleDesc} style={styles.expandToggle}>
             <Text style={styles.expandToggleText}>
-              {isDescExpanded ? "▴ Collapse Details" : "▾ View Full Issue"}
+              {isDescExpanded
+                ? t("reviewPanel.taskCard.collapseDetails")
+                : t("reviewPanel.taskCard.viewFullIssue")}
             </Text>
           </Pressable>
         </View>
@@ -304,11 +357,13 @@ function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: 
 
       {task.diffSummary && (
         <View style={styles.diffCard}>
-          <Text style={styles.diffTitle}>Verified Code Changes</Text>
+          <Text style={styles.diffTitle}>{t("reviewPanel.taskCard.diffTitle")}</Text>
           <View style={styles.diffMetrics}>
             <Text style={styles.diffAdditions}>+{task.diffSummary.additions}</Text>
             <Text style={styles.diffDeletions}>-{task.diffSummary.deletions}</Text>
-            <Text style={styles.diffFiles}>{task.diffSummary.filesChanged} files touched</Text>
+            <Text style={styles.diffFiles}>
+              {t("reviewPanel.taskCard.filesTouched", { count: task.diffSummary.filesChanged })}
+            </Text>
           </View>
         </View>
       )}
@@ -324,12 +379,12 @@ function TaskCard({ task, isSubmitting, statusMsg, onApprove, onOpenFeedback }: 
           {isSubmitting ? (
             <ActivityIndicator size="small" color="#ffffff" />
           ) : (
-            <Text style={styles.btnText}>✓ Approve & Create PR</Text>
+            <Text style={styles.btnText}>{t("reviewPanel.taskCard.approveAndCreatePr")}</Text>
           )}
         </Pressable>
 
         <Pressable style={rejectBtnStyle} onPress={onOpenFeedback} disabled={isSubmitting}>
-          <Text style={styles.btnText}>✕ Request Changes</Text>
+          <Text style={styles.btnText}>{t("reviewPanel.taskCard.requestChanges")}</Text>
         </Pressable>
       </View>
     </View>
@@ -341,6 +396,7 @@ export interface ReviewPanelProps extends Partial<PluginWorkspacePanelProps> {
 }
 
 export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProps) {
+  const { t } = useTranslation(messages);
   const [tasks, setTasks] = useState<GiteaWorkflowTask[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState("ALL");
   const [activeTaskId, setActiveTaskId] = useState(null as string | null);
@@ -485,13 +541,13 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
           });
           setInteractionDraft("");
           setActiveRunDetail((prev: any) => (prev ? { ...prev, pendingInteraction: null } : prev));
-          setStatusMsg("✓ 已发送回复");
+          setStatusMsg(t("reviewPanel.interaction.sent"));
         }
       } else if (runId && interactionId) {
         const scopedProjectId = activeTask?.projectId?.trim() || activeRunDetail?.projectId?.trim();
         const scopedWorkspaceId = inspectScopeWorkspaceId || activeRunDetail?.workspaceId?.trim();
         if (!scopedProjectId || !scopedWorkspaceId) {
-          setStatusMsg("发送失败: 缺少项目或工作区上下文");
+          setStatusMsg(t("reviewPanel.interaction.missingContext"));
           return;
         }
         const res = await interactionRespond({
@@ -502,11 +558,11 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
           answer,
         });
         if (res?.error) {
-          setStatusMsg(`发送失败: ${res.error}`);
+          setStatusMsg(t("reviewPanel.interaction.sendFailed", { error: res.error }));
         } else {
           setInteractionDraft("");
           setActiveRunDetail((prev: any) => (prev ? { ...prev, pendingInteraction: null } : prev));
-          setStatusMsg("✓ 已发送回复");
+          setStatusMsg(t("reviewPanel.interaction.sent"));
           const refreshed = await runInspect({
             projectId: scopedProjectId,
             workspaceId: scopedWorkspaceId,
@@ -518,7 +574,7 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
         }
       }
     } catch (err) {
-      setStatusMsg(`发送失败: ${(err as Error).message}`);
+      setStatusMsg(t("reviewPanel.interaction.sendFailed", { error: (err as Error).message }));
     } finally {
       setIsSubmitting(false);
     }
@@ -532,6 +588,7 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
     activeTask,
     activeTaskId,
     inspectScopeWorkspaceId,
+    t,
   ]);
 
   const handleApprove = useCallback(async () => {
@@ -541,17 +598,21 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
     try {
       const res = await approveTask({ taskId: activeTask.id });
       if (res?.ok) {
-        setStatusMsg("✓ Task approved! Gitea Issue updated & PR finalized.");
+        setStatusMsg(t("reviewPanel.status.approved"));
         await refreshTasks();
       } else {
-        setStatusMsg(`Failed approving task: ${res?.error ?? "Unknown error"}`);
+        setStatusMsg(
+          t("reviewPanel.status.approveFailed", {
+            error: res?.error ?? t("reviewPanel.status.unknownError"),
+          }),
+        );
       }
     } catch (err) {
-      setStatusMsg(`Error: ${(err as Error).message}`);
+      setStatusMsg(t("reviewPanel.status.error", { error: (err as Error).message }));
     } finally {
       setIsSubmitting(false);
     }
-  }, [activeTask, isSubmitting, approveTask, refreshTasks]);
+  }, [activeTask, isSubmitting, approveTask, refreshTasks, t]);
 
   const handleReject = useCallback(
     async (feedback: string) => {
@@ -562,18 +623,22 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
       try {
         const res = await rejectTask({ taskId: activeTask.id, feedback });
         if (res?.ok) {
-          setStatusMsg("Task returned to agent with your review feedback.");
+          setStatusMsg(t("reviewPanel.status.rejected"));
           await refreshTasks();
         } else {
-          setStatusMsg(`Failed rejecting task: ${res?.error ?? "Unknown error"}`);
+          setStatusMsg(
+            t("reviewPanel.status.rejectFailed", {
+              error: res?.error ?? t("reviewPanel.status.unknownError"),
+            }),
+          );
         }
       } catch (err) {
-        setStatusMsg(`Error: ${(err as Error).message}`);
+        setStatusMsg(t("reviewPanel.status.error", { error: (err as Error).message }));
       } finally {
         setIsSubmitting(false);
       }
     },
-    [activeTask, isSubmitting, refreshTasks, rejectTask],
+    [activeTask, isSubmitting, refreshTasks, rejectTask, t],
   );
 
   const openFeedback = useCallback(() => setShowFeedback(true), []);
@@ -583,11 +648,8 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
     return (
       <View style={styles.centerContainer}>
         <Text style={styles.emptyIcon}>☕</Text>
-        <Text style={styles.emptyTitle}>No Gitea Tasks Active</Text>
-        <Text style={styles.emptySubtitle}>
-          Tasks with label &quot;Agent Auto&quot; or &quot;Agent Plan&quot; in registered
-          repositories will appear here automatically.
-        </Text>
+        <Text style={styles.emptyTitle}>{t("reviewPanel.emptyTitle")}</Text>
+        <Text style={styles.emptySubtitle}>{t("reviewPanel.emptySubtitle")}</Text>
       </View>
     );
   }
@@ -597,11 +659,12 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
       {activeRunDetail?.pendingInteraction && (
         <View style={styles.interactionBox}>
           <Text style={styles.interactionTitle}>
-            {activeRunDetail.pendingInteraction.question || "需要支持哪些数据库？"}
+            {activeRunDetail.pendingInteraction.question ||
+              t("reviewPanel.interaction.defaultQuestion")}
           </Text>
           <TextInput
             style={styles.interactionInput}
-            placeholder="输入回复..."
+            placeholder={t("reviewPanel.interaction.placeholder")}
             placeholderTextColor="#888"
             value={interactionDraft}
             onChangeText={setInteractionDraft}
@@ -611,7 +674,11 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
             onPress={handleSendInteraction}
             disabled={isSubmitting}
           >
-            <Text style={styles.interactionBtnText}>{isSubmitting ? "发送中..." : "发送回复"}</Text>
+            <Text style={styles.interactionBtnText}>
+              {isSubmitting
+                ? t("reviewPanel.interaction.sending")
+                : t("reviewPanel.interaction.send")}
+            </Text>
           </Pressable>
         </View>
       )}
@@ -619,7 +686,7 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
         <View style={styles.projectFilterBar}>
           <ProjectFilterPill
             id="ALL"
-            name="All"
+            name={t("reviewPanel.allProjects")}
             count={tasks.length}
             isSelected={selectedProjectId === "ALL"}
             onSelect={setSelectedProjectId}
@@ -656,13 +723,7 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
             onPress={() => setActiveTab(tab)}
           >
             <Text style={[styles.segmentTabText, activeTab === tab && styles.segmentTabTextActive]}>
-              {tab === "discussion"
-                ? "对话"
-                : tab === "artifacts"
-                  ? "产物"
-                  : tab === "evidence"
-                    ? "验证"
-                    : "审计"}
+              {t(`reviewPanel.tabs.${tab}`)}
             </Text>
           </Pressable>
         ))}
@@ -674,16 +735,18 @@ export function ReviewPanel({ workspaceId, theme, workflowApi }: ReviewPanelProp
             {
               id: "ev-1",
               type: "claim",
-              title: "Issue 已认领",
-              description: activeTask ? `认领 Issue #${activeTask.issueNumber}` : "认领任务",
+              title: t("reviewPanel.audit.claimedTitle"),
+              description: activeTask
+                ? t("reviewPanel.audit.claimedDesc", { issueNumber: activeTask.issueNumber })
+                : t("reviewPanel.audit.claimedFallback"),
               timestamp: activeTask?.createdAt || new Date().toISOString(),
               status: "succeeded",
             },
             ...(activeRunDetail?.stepAttempts?.map((s: any, idx: number) => ({
               id: `${s.stepId}-${s.attempt ?? idx + 1}`,
               type: "step",
-              title: `步骤: ${s.stepId}`,
-              description: formatStepAuditDescription(s),
+              title: t("reviewPanel.audit.stepTitle", { stepId: s.stepId }),
+              description: formatStepAuditDescription(s, t),
               timestamp: s.startedAt || new Date().toISOString(),
               status: s.status,
             })) ?? []),

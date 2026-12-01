@@ -1,9 +1,13 @@
 import { createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Pressable, Text, View } from "react-native";
-import type { PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
-import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import {
+  useTranslation,
+  type PluginSurfaceProps,
+  type PluginWorkspacePanelProps,
+} from "@getpaseo/plugin/client";
 import { HostSettingsScreen } from "../client/host-settings.js";
+import { messages } from "../client/messages.js";
 import { ReviewPanel } from "../client/review-panel.js";
 import { WorkflowRunsPanelView } from "../client/workflow-runs-panel.js";
 import { theme } from "./host";
@@ -108,9 +112,9 @@ function LogoStage() {
 }
 
 const DEMO_TABS = [
-  { id: "dag", label: "DAG 工作流" },
-  { id: "review", label: "审查卡片" },
-  { id: "settings", label: "插件设置" },
+  { id: "dag", labelKey: "previewShell.tabs.dag" },
+  { id: "review", labelKey: "previewShell.tabs.review" },
+  { id: "settings", labelKey: "previewShell.tabs.settings" },
 ] as const;
 
 function SingleStage({ activeView }: { activeView: string }) {
@@ -127,6 +131,7 @@ function SingleStage({ activeView }: { activeView: string }) {
 }
 
 function PreviewApp() {
+  const { t } = useTranslation(messages);
   const [tab, setTab] = useState<string>(view ?? "dag");
 
   if (view) {
@@ -167,12 +172,12 @@ function PreviewApp() {
                   tab === demoTab.id ? theme.colors.accentForeground : theme.colors.foregroundMuted,
               }}
             >
-              {demoTab.label}
+              {t(demoTab.labelKey)}
             </Text>
           </Pressable>
         ))}
         <Text style={{ fontSize: 11, color: theme.colors.foregroundMuted, marginLeft: "auto" }}>
-          Fictional Acme data · not a real workspace
+          {t("previewShell.disclaimer")}
         </Text>
       </View>
       <View style={{ flex: 1 }}>

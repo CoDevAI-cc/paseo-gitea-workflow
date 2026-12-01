@@ -8,7 +8,8 @@
   <a href="https://github.com/CoDevAI-cc/paseo-gitea-workflow/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/CoDevAI-cc/paseo-gitea-workflow/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Paseo 0.17.3 or later" src="https://img.shields.io/badge/Paseo-0.17.3%2B-8b5cf6">
   <img alt="Node 22.13 or later" src="https://img.shields.io/badge/Node-22.13%2B-339933">
-  <img alt="Version 0.10.1" src="https://img.shields.io/badge/version-0.11.0-10b981">
+  <img alt="Desktop, web and mobile" src="https://img.shields.io/badge/runs%20on-desktop%20%C2%B7%20web%20%C2%B7%20mobile-0ea5e9">
+  <img alt="Version 0.11.0" src="https://img.shields.io/badge/version-0.11.0-10b981">
   <img alt="Apache-2.0 License" src="https://img.shields.io/badge/license-Apache--2.0-blue">
 </p>
 
@@ -21,9 +22,11 @@
 1. **零配置 Gitea 仓库发现与多身份凭据解析**：根据项目 Git `origin` 远端自动匹配自建 Gitea 实例与 `owner/repo`，按优先级复用可选的 `team-collab` 成员身份、本机 `tea` 登录配置或环境变量（`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`）。凭据仅在该项目主机是已知的 Gitea 服务端时才会附加（通过 `GITEA_TOKEN_<HOST>` 变量、`tea` 登录 URL/ssh_host 或身份绑定的服务端 URL 识别）；裸 `GITEA_TOKEN` 永远不会发送到未绑定主机，且任何 Token 都不会经明文 `http://` 传输。
 2. **进程内嵌 DAG 工作流引擎**：直接在插件进程内运行 `direct_pr`（0 卡点直通交付）与 `grill_plan`（1 卡点质询确认）预设流水线，管理步骤执行、人工交互问答、审批门禁与产物留存。
 3. **自动质量门禁与同会话返修**：执行工作区验证（`typecheck` / `tsc` / `go vet` / `cargo check`）与只读独立审查，失败时在同会话内自动返修（最多 `maxAutomaticRepairCycles` 次，默认 `2` 次），耗尽后交付 `[WIP]` PR 避免工作区滞留。
-4. **统一工作台与设置面板**：注册 **Gitea Workflow** 工作区面板（切换「DAG 工作流」与「审查卡片」）、Command Center 快捷入口（`Open Gitea Workflow`）以及全局/单项目配置页面。
+4. **统一工作台与设置面板**：注册 **Gitea Workflow** 工作区面板（切换「DAG 工作流」与「审查卡片」）、Command Center 快捷入口（`打开 Gitea Workflow`）以及全局/单项目配置页面，原生支持 English 与简体中文 (`zh-CN`) 双语切换。
 
 ## 界面预览
+
+> **在线交互沙盒（免安装体验）：** [打开 Acme Corp 演示环境](https://codevai-cc.github.io/paseo-gitea-workflow/)（100% 虚构数据；附加 `?lang=zh-CN` 可切换简体中文）。
 
 以下截图均由 `npm run screenshots` 基于 `preview/` 沙盒中的**全虚构数据**生成：
 
@@ -99,7 +102,7 @@ paseo plugin reload gitea-workflow
 paseo plugin ls
 ```
 
-前往 **Settings → Plugins → Gitea Workflow** 开启全局开关并逐项目授权。
+前往 **Settings → Plugins → Gitea Workflow** 开启全局开关并逐项目授权。完整配置与操作说明请参阅 [使用指南](./docs/guide.zh-CN.md)。
 
 ## 许可证
 

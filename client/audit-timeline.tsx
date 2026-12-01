@@ -1,6 +1,7 @@
 import React from "react";
 import { View, Text, ScrollView } from "react-native";
-import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useTranslation, type PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { messages } from "./messages.js";
 
 export type PluginTheme = PluginSurfaceProps["theme"];
 
@@ -19,10 +20,11 @@ export interface AuditTimelineProps {
 }
 
 export function AuditTimeline({ events, theme }: AuditTimelineProps) {
+  const { t } = useTranslation(messages);
   if (events.length === 0) {
     return (
       <View style={{ padding: 16, alignItems: "center" }}>
-        <Text style={{ color: theme.colors.foregroundMuted }}>暂无审计记录</Text>
+        <Text style={{ color: theme.colors.foregroundMuted }}>{t("auditTimeline.empty")}</Text>
       </View>
     );
   }
