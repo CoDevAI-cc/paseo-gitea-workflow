@@ -1,6 +1,6 @@
 {
   "name": "@paseo-plugin/gitea-workflow",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "private": true,
   "description": "Gitea Issue-to-PR automated workflow and quality gate workbench for Paseo",
   "keywords": [
