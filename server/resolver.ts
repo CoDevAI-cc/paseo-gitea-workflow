@@ -10,7 +10,11 @@ import {
   type GitHubRemoteIdentity,
 } from "./git-remote.js";
 import type { ResolvedProjectGitea } from "../shared/types.js";
-import { toActiveGiteaIdentity, type GiteaIdentityBridge } from "./identity-bridge.js";
+import {
+  toActiveGiteaIdentity,
+  type GiteaIdentityBridge,
+  type ResolvedGiteaIdentityRecord,
+} from "./identity-bridge.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -230,7 +234,6 @@ export class ProjectGiteaResolver {
           const [hostWithoutPort] = sshHost.split(":");
           if (hostWithoutPort) candidates.push(hostWithoutPort);
         }
-        if (login.name) candidates.push(login.name.toLowerCase());
         if (login.url) {
           try {
             candidates.push(new URL(login.url).hostname.toLowerCase());
@@ -241,6 +244,41 @@ export class ProjectGiteaResolver {
         return hostCandidates.some((hc) => candidates.includes(hc));
       }) ?? null
     );
+  }
+
+  private hostScopedEnvTokenExists(effectiveHost: string): boolean {
+    const normalizedHostKey = effectiveHost.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+    const value = this.env[`GITEA_TOKEN_${normalizedHostKey}`];
+    return typeof value === "string" && value.trim() !== "";
+  }
+
+  private static teaLoginBindsHost(login: TeaLoginEntry, effectiveHost: string): boolean {
+    const candidates = new Set<string>();
+    const cleanHost = effectiveHost.trim().toLowerCase();
+    if (cleanHost) {
+      candidates.add(cleanHost);
+    }
+    const [hostWithoutPort] = cleanHost.split(":");
+    if (hostWithoutPort) {
+      candidates.add(hostWithoutPort);
+    }
+    if (login.url) {
+      try {
+        if (candidates.has(new URL(login.url).hostname.toLowerCase())) {
+          return true;
+        }
+      } catch {
+        // ignore invalid url
+      }
+    }
+    if (login.ssh_host) {
+      const sshHost = login.ssh_host.trim().toLowerCase();
+      const [sshWithoutPort] = sshHost.split(":");
+      if (candidates.has(sshHost) || (sshWithoutPort && candidates.has(sshWithoutPort))) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private async probeCandidateUrls(host: string): Promise<string | null> {
@@ -268,14 +306,35 @@ export class ProjectGiteaResolver {
     return this.probeCandidateUrls(effectiveHost);
   }
 
-  private resolveToken(effectiveHost: string, matchedLogin: TeaLoginEntry | null): string {
+  private resolveToken(
+    effectiveHost: string,
+    location: GitRemoteLocation,
+    matchedLogin: TeaLoginEntry | null,
+    knownGiteaHost: boolean,
+  ): string {
+    // Never send a credential over plaintext HTTP.
+    if (location.transport === "http") {
+      return "";
+    }
     const normalizedHostKey = effectiveHost.toUpperCase().replace(/[^A-Z0-9]/g, "_");
-    return (
-      this.env[`GITEA_TOKEN_${normalizedHostKey}`] ||
-      this.env.GITEA_TOKEN ||
-      matchedLogin?.token ||
-      ""
-    );
+    const scopedToken = this.env[`GITEA_TOKEN_${normalizedHostKey}`];
+    if (scopedToken) {
+      return scopedToken;
+    }
+    if (
+      matchedLogin?.token &&
+      ProjectGiteaResolver.teaLoginBindsHost(matchedLogin, effectiveHost)
+    ) {
+      return matchedLogin.token;
+    }
+    // A bare GITEA_TOKEN carries no host binding of its own, so it may only be
+    // used for hosts that are independently known to be Gitea servers (a
+    // GITEA_TOKEN_<HOST> variable, a tea login URL/ssh_host, or an identity's
+    // bound server URL).
+    if (knownGiteaHost && this.env.GITEA_TOKEN) {
+      return this.env.GITEA_TOKEN;
+    }
+    return "";
   }
 
   async resolveProject(
@@ -302,8 +361,25 @@ export class ProjectGiteaResolver {
 
     const matchedLogin = await this.findMatchingTeaLogin(effectiveHost, location.port);
 
+    let identities: ResolvedGiteaIdentityRecord[] = [];
     if (this.identityBridge) {
-      const { identities } = await this.identityBridge.loadIdentities(options?.paseo);
+      identities = (await this.identityBridge.loadIdentities(options?.paseo)).identities;
+    }
+
+    // A host counts as a known Gitea server when any credential source binds
+    // it explicitly: a GITEA_TOKEN_<HOST> variable, a tea login URL/ssh_host,
+    // or an identity with a bound server URL.
+    const knownGiteaHost =
+      this.hostScopedEnvTokenExists(effectiveHost) ||
+      (matchedLogin
+        ? ProjectGiteaResolver.teaLoginBindsHost(matchedLogin, effectiveHost)
+        : false) ||
+      identities.some(
+        (item) =>
+          this.identityBridge?.identityMatchesHost(item, effectiveHost, location.port) ?? false,
+      );
+
+    if (this.identityBridge) {
       const identityRes = this.identityBridge.resolveIdentityForHost({
         effectiveHost,
         locationPort: location.port,
@@ -312,6 +388,12 @@ export class ProjectGiteaResolver {
       });
 
       if (identityRes.kind === "matched") {
+        const identityBindsHost =
+          this.identityBridge.identityMatchesHost(
+            identityRes.identity,
+            effectiveHost,
+            location.port,
+          ) ?? false;
         let baseUrl: string | null = null;
         if (location.transport === "http" || location.transport === "https") {
           const portPart = location.port ? `:${location.port}` : "";
@@ -324,13 +406,16 @@ export class ProjectGiteaResolver {
         if (!baseUrl) {
           return null;
         }
+        // Plaintext HTTP base URLs never receive a credential.
+        const identityToken =
+          !baseUrl.startsWith("http://") && identityBindsHost ? identityRes.identity.token : "";
         return {
           projectId: project.projectId,
           projectPath: project.projectRootPath,
           projectName: project.projectDisplayName || identity.name,
           host: effectiveHost,
           baseUrl,
-          token: identityRes.identity.token,
+          token: identityToken,
           repoOwner: identity.owner,
           repoName: identity.name,
           authSource: identityRes.identity.source,
@@ -373,13 +458,14 @@ export class ProjectGiteaResolver {
     }
 
     if (matchedLogin?.url && matchedLogin.token) {
+      const loginBaseUrl = matchedLogin.url.replace(/\/+$/, "");
       return {
         projectId: project.projectId,
         projectPath: project.projectRootPath,
         projectName: project.projectDisplayName || identity.name,
         host: effectiveHost,
-        baseUrl: matchedLogin.url.replace(/\/+$/, ""),
-        token: matchedLogin.token,
+        baseUrl: loginBaseUrl,
+        token: loginBaseUrl.startsWith("http://") ? "" : matchedLogin.token,
         repoOwner: identity.owner,
         repoName: identity.name,
         authSource: "tea",
@@ -389,7 +475,10 @@ export class ProjectGiteaResolver {
     const baseUrl = await this.determineBaseUrl(effectiveHost, location, matchedLogin);
     if (!baseUrl) return null;
 
-    const token = this.resolveToken(effectiveHost, matchedLogin);
+    // Plaintext HTTP base URLs never receive a credential.
+    const token = baseUrl.startsWith("http://")
+      ? ""
+      : this.resolveToken(effectiveHost, location, matchedLogin, knownGiteaHost);
 
     return {
       projectId: project.projectId,

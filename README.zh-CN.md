@@ -18,7 +18,7 @@
 
 ## 核心能力
 
-1. **零配置 Gitea 仓库发现与多身份凭据解析**：根据项目 Git `origin` 远端自动匹配自建 Gitea 实例与 `owner/repo`，按优先级复用可选的 `team-collab` 成员身份、本机 `tea` 登录配置或环境变量（`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`）。
+1. **零配置 Gitea 仓库发现与多身份凭据解析**：根据项目 Git `origin` 远端自动匹配自建 Gitea 实例与 `owner/repo`，按优先级复用可选的 `team-collab` 成员身份、本机 `tea` 登录配置或环境变量（`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`）。凭据仅在该项目主机是已知的 Gitea 服务端时才会附加（通过 `GITEA_TOKEN_<HOST>` 变量、`tea` 登录 URL/ssh_host 或身份绑定的服务端 URL 识别）；裸 `GITEA_TOKEN` 永远不会发送到未绑定主机，且任何 Token 都不会经明文 `http://` 传输。
 2. **进程内嵌 DAG 工作流引擎**：直接在插件进程内运行 `direct_pr`（0 卡点直通交付）与 `grill_plan`（1 卡点质询确认）预设流水线，管理步骤执行、人工交互问答、审批门禁与产物留存。
 3. **自动质量门禁与同会话返修**：执行工作区验证（`typecheck` / `tsc` / `go vet` / `cargo check`）与只读独立审查，失败时在同会话内自动返修（最多 `maxAutomaticRepairCycles` 次，默认 `2` 次），耗尽后交付 `[WIP]` PR 避免工作区滞留。
 4. **统一工作台与设置面板**：注册 **Gitea Workflow** 工作区面板（切换「DAG 工作流」与「审查卡片」）、Command Center 快捷入口（`Open Gitea Workflow`）以及全局/单项目配置页面。

@@ -123,7 +123,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
     expect(resolved?.authSource).toBe("tea");
   });
 
-  it("resolves project using HTTP probe and env var token fallback", async () => {
+  it("resolves project via HTTP probe but never attaches a token over http://", async () => {
     const resolver = new ProjectGiteaResolver({
       resolveGitRemote: async () => "git@internal-git.local:backend/service.git",
       runTea: async () => ({ stdout: "[]", stderr: "" }),
@@ -143,9 +143,102 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
     expect(resolved).not.toBeNull();
     expect(resolved?.host).toBe("internal-git.local");
     expect(resolved?.baseUrl).toBe("http://internal-git.local:3000");
-    expect(resolved?.token).toBe("env-token-456");
+    // The probed base URL is plaintext HTTP: no credential may be attached.
+    expect(resolved?.token).toBe("");
     expect(resolved?.repoOwner).toBe("backend");
     expect(resolved?.repoName).toBe("service");
+    expect(resolved?.authSource).toBe("anonymous");
+  });
+
+  it("does not send a bare GITEA_TOKEN to an unknown HTTPS host", async () => {
+    const resolver = new ProjectGiteaResolver({
+      resolveGitRemote: async () => "https://bitbucket.org/acme/app.git",
+      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      env: {
+        GITEA_TOKEN: "generic-secret",
+      },
+    });
+
+    const resolved = await resolver.resolveProject({
+      projectId: "proj-bb",
+      projectRootPath: "/path/to/app",
+    });
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.host).toBe("bitbucket.org");
+    expect(resolved?.token).toBe("");
+    expect(resolved?.authSource).toBe("anonymous");
+  });
+
+  it("attaches a host-scoped GITEA_TOKEN_<HOST> to a matching HTTPS origin", async () => {
+    const resolver = new ProjectGiteaResolver({
+      resolveGitRemote: async () => "https://gitea.corp.com:8443/acme/app.git",
+      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      env: {
+        GITEA_TOKEN_GITEA_CORP_COM: "scoped-token-123",
+        GITEA_TOKEN: "generic-secret",
+      },
+    });
+
+    const resolved = await resolver.resolveProject({
+      projectId: "proj-scoped",
+      projectRootPath: "/path/to/app",
+    });
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.baseUrl).toBe("https://gitea.corp.com:8443");
+    expect(resolved?.token).toBe("scoped-token-123");
+    expect(resolved?.authSource).toBe("env");
+  });
+
+  it("ignores a tea login matched only by name and does not attach its token", async () => {
+    const resolver = new ProjectGiteaResolver({
+      resolveGitRemote: async () => "git@internal-git.local:backend/service.git",
+      readTeaConfig: () => [
+        {
+          name: "internal-git.local",
+          url: "https://gitea.other.example",
+          token: "unrelated-token",
+        },
+      ],
+      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      resolveSshHost: async (h) => h,
+      probeUrl: async (url) => url.startsWith("https://internal-git.local"),
+    });
+
+    const resolved = await resolver.resolveProject({
+      projectId: "proj-name-only",
+      projectRootPath: "/path/to/service",
+    });
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.token).toBe("");
+    expect(resolved?.authSource).toBe("anonymous");
+  });
+
+  it("attaches a bare GITEA_TOKEN only when the host is known to be Gitea via a tea login URL", async () => {
+    const resolver = new ProjectGiteaResolver({
+      resolveGitRemote: async () => "https://gitea.known.example/acme/app.git",
+      readTeaConfig: () => [
+        {
+          name: "known-login",
+          url: "https://gitea.known.example",
+          token: "",
+        },
+      ],
+      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      env: {
+        GITEA_TOKEN: "generic-secret",
+      },
+    });
+
+    const resolved = await resolver.resolveProject({
+      projectId: "proj-known",
+      projectRootPath: "/path/to/app",
+    });
+
+    expect(resolved).not.toBeNull();
+    expect(resolved?.token).toBe("generic-secret");
     expect(resolved?.authSource).toBe("env");
   });
 

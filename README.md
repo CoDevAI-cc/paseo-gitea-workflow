@@ -18,7 +18,7 @@ Gitea Issue-to-PR automated workflow and quality gate workbench for Paseo.
 
 ## Core Capabilities
 
-1. **Zero-Config Gitea Discovery & Multi-Identity Auth**: Resolves self-hosted Gitea hosts and `owner/repo` targets from Git `origin` remotes, local `tea` CLI logins, environment variables (`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`), or optional `team-collab` member identities.
+1. **Zero-Config Gitea Discovery & Multi-Identity Auth**: Resolves self-hosted Gitea hosts and `owner/repo` targets from Git `origin` remotes, local `tea` CLI logins, environment variables (`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`), or optional `team-collab` member identities. A credential is attached only when the project's host is a known Gitea server (bound via a `GITEA_TOKEN_<HOST>` variable, a `tea` login URL/ssh_host, or an identity's server URL); bare `GITEA_TOKEN` is never sent to unbound hosts, and no token is ever sent over plaintext `http://`.
 2. **Embedded In-Process DAG Engine**: Runs workflow presets (`direct_pr` 0-gate delivery and `grill_plan` 1-gate planning), step attempts, interactions, approvals, and artifact retention directly inside the plugin process.
 3. **Automated Quality Gate & Same-Session Repair**: Executes workspace verification (`typecheck` / `tsc` / `go vet` / `cargo check`) and read-only independent code review, resuming the coding agent session for up to `maxAutomaticRepairCycles` (default `2`) or delivering a `[WIP]` PR when blockers remain.
 4. **Unified Workbench & Settings UI**: Registers the **Gitea Workflow** workspace panel (switching between "DAG 工作流" and "审查卡片"), Command Center entry (`Open Gitea Workflow`), and host/per-project settings screens.
