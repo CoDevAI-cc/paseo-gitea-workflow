@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Gitea Workflow">
+  <title>Gitea Workflow</title>
+  <defs>
+    <linearGradient id="gw-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#262B3A"/>
+      <stop offset="1" stop-color="#14171F"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Tile -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#gw-tile)"/>
+  <rect x="4.75" y="4.75" width="118.5" height="118.5" rx="27.25" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="1.5"/>
+
+  <!-- Same-session repair loop back to the issue -->
+  <g transform="translate(-2.5 -2.5)">
+    <path d="M60 80 C55 88 45 88 39.5 79.5" fill="none" stroke="#7DD3FC" stroke-opacity="0.5" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="2 4.5"/>
+    <path d="M35.8 78.2 L40.4 76.8 L39.6 82 Z" fill="#7DD3FC" fill-opacity="0.6"/>
+
+    <!-- Issue to gate connector -->
+    <path d="M46.5 64 H52.5" fill="none" stroke="#7DD3FC" stroke-opacity="0.55" stroke-width="3.5" stroke-linecap="round"/>
+
+    <!-- Quality gate diamond -->
+    <path d="M68 50 L82 64 L68 78 L54 64 Z" fill="#181C26" stroke="#7DD3FC" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M62.5 64.5 L66.5 68.5 L74 60.5" fill="none" stroke="#E2E8F0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Gate to PR connector -->
+    <path d="M83 64 H86.5" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="3.5" stroke-linecap="round"/>
+
+    <!-- Issue node -->
+    <circle cx="34" cy="64" r="11" fill="#A78BFA"/>
+    <circle cx="34" cy="64" r="4" fill="#14171F" fill-opacity="0.45"/>
+
+    <!-- Pull request node with merge glyph -->
+    <circle cx="99" cy="64" r="11" fill="#34D399"/>
+    <circle cx="95" cy="57" r="2.4" fill="#FFFFFF"/>
+    <path d="M95 59.6 V72" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M103 56 V66" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+    <circle cx="103" cy="68.4" r="2.4" fill="#FFFFFF"/>
+    <path d="M95 72 C95 77.5 103 77.5 103 71" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+</svg>

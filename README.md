@@ -1,6 +1,10 @@
 [English](./README.md) | [简体中文](./README.zh-CN.md)
 
 <p align="center">
+  <img src="assets/logo.svg" width="120" height="120" alt="Gitea Workflow logo">
+</p>
+
+<p align="center">
   <a href="https://github.com/CoDevAI-cc/paseo-gitea-workflow/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/CoDevAI-cc/paseo-gitea-workflow/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Paseo 0.17.3 or later" src="https://img.shields.io/badge/Paseo-0.17.3%2B-8b5cf6">
   <img alt="Node 22.13 or later" src="https://img.shields.io/badge/Node-22.13%2B-339933">

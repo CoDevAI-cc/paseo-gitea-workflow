@@ -26,6 +26,7 @@
     "README.md",
     "README.*.md",
     "LICENSE",
+    "assets/",
     "index.client.tsx",
     "index.server.ts",
     "client/",
