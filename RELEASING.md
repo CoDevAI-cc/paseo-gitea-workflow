@@ -25,6 +25,7 @@
 
 - **双语一致性**：`README.md` / `README.zh-CN.md` 与 `OVERVIEW.md` / `OVERVIEW.zh-CN.md` 必须成对同步维护；版本徽章在 `README.md` 与 `README.zh-CN.md` 中必须同时存在且一致（`npm run release:prepare` 依赖该约定自动更新）。
 - **OVERVIEW 合规性**：`OVERVIEW.md` 与 `OVERVIEW.zh-CN.md` 专供 Paseo 插件市场详情页使用，禁止出现 `paseo plugin add`、`npm install`、`npm i` 命令、徽章或更新日志。
+- **截图安全保密**：`assets/screenshots/*.png` 必须通过 `npm run screenshots` 基于 `preview/showcase.ts` 中的**全虚构脱敏数据**（`acme` 示例仓库、`mac-studio-01` 示例节点、`*.acme.example` 示例域名、`gta_••••••••9f2a` 假掩码）生成；**严禁**直接截取真实生产环境、真实工作区、内部域名或未脱敏凭据。`paseo-plugin.json` 的 `media` 列表与 `assets/screenshots/` 必须保持一致。
 - **保密要求**：文档、`npm pack` 产物与工作流产物（审查证据、截图管道输出）中严禁出现真实生产环境地址、真实成员邮箱或未脱敏凭据；Gitea Token 仅允许以掩码形式出现在文档示例中。
 
 ## 4. 发版前检查清单与一键准备

@@ -9,6 +9,8 @@ Gitea Workflow (`@paseo-plugin/gitea-workflow`) is a Paseo plugin that turns Git
 - `client/` — React Native UI rendered by React Native Web on desktop/web and natively on iOS/Android (workflow runs panel, review panel, host and per-project settings screens, screenshot gallery).
 - `server/` — Node.js (`>=22.13.0`) daemon modules: Gitea client, issue poller, embedded workflow runtime, DAG engine (`server/workflow-engine/`: definition compiler, scheduler, step executors, verification profiles), `direct_pr` / `grill_plan` preset registry, step adapters, identity bridge (`team-collab` roster / `tea` / env credentials), agent-harness bridge, evidence manager, screenshot pipeline, task store.
 - `shared/` — Pure logic shared by client and daemon: Zod RPC contracts (`contracts.ts`, `workflow-rpc-contracts.ts`), settings schema (`settings.ts`), prompt templates (`prompts.ts`), and workflow types.
+- `scripts/` — Release automation (`prepare-release.mjs`, `registry-pin-check.mjs`, `sync-paseo-registry.mjs`, `generate-release-promo.mjs`) and the screenshot pipeline (`capture-screenshots.mjs`).
+- `preview/` — Dev-only Vite + React Native Web showcase harness (`npm run preview`, fictional Acme Corp fixtures in `preview/showcase.ts` with shimmed host modules in `preview/host.tsx` / `preview/ui.tsx`). Excluded from `package.json` `files`.
 - `tests/` — Vitest unit, component, host-module boundary, server-entry, and settings-schema guard tests. Excluded from `package.json` `files`.
 
 ## Verify Every Change
@@ -21,6 +23,19 @@ npm test
 npm run lint
 npm run format:check
 npm run pack:check
+```
+
+For visual or interactive UI changes, also build or inspect the fictional preview sandbox:
+
+```bash
+npx vite build --config preview/vite.config.ts --outDir ../dist/preview-check
+npm run preview
+```
+
+Refresh marketplace screenshots from the sandbox after meaningful UI changes (requires `npm i --no-save playwright`; uses system Google Chrome when available):
+
+```bash
+npm run screenshots
 ```
 
 When reloading a local Paseo plugin checkout:
@@ -42,5 +57,6 @@ paseo plugin logs gitea-workflow
 
 ## Security, Privacy, and Releases
 
+- **Sanitized Screenshots**: Capture README/marketplace screenshots strictly from `npm run screenshots` (`preview/showcase.ts` fictional Acme Corp data), never from real workspaces, private repos, or personal directories.
 - **Credentials**: Gitea tokens resolve from the optional `team-collab` roster, local `tea` logins, or `GITEA_TOKEN_<HOST>` / `GITEA_TOKEN` environment variables. Never log full tokens, write them into workflow artifacts or evidence, or persist them outside host-managed storage.
 - **Versioning**: Package version (`package.json`), README version badges (`README.md`, `README.zh-CN.md`), and `vX.Y.Z` Git tags must match (`RELEASING.md`). Do not bump the package version unless preparing a release. Use `npm run release:prepare`; the Paseo Registry pin is verified with `npm run registry:check` and auto-synced via `npm run registry:sync` (`RELEASING.md` §5).
