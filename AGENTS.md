@@ -1,0 +1,62 @@
+# Gitea Workflow: Agent Guide
+
+Gitea Workflow (`@paseo-plugin/gitea-workflow`) is a Paseo plugin that turns Gitea issues into reviewed pull requests: it resolves self-hosted Gitea hosts and `owner/repo` targets from Git remotes and local credentials, runs `direct_pr` (0-gate) and `grill_plan` (1-gate) workflow presets in an embedded in-process DAG engine, executes automated quality gates with same-session repair, and contributes a unified workbench and settings UI.
+
+## Repository Layout
+
+- `index.client.tsx` — Client plugin entry (`addWorkspacePanel` for the DAG workflow / review cards panel, `addSettingsScreen`, and the `Open Gitea Workflow` Command Center item).
+- `index.server.ts` — Daemon plugin entry (`registerSettings`, `handle` RPCs from `shared/contracts.ts` and `shared/workflow-rpc-contracts.ts`, and `capturePaseo(context.paseo)` on RPC invocation so the background issue poller can start).
+- `client/` — React Native UI rendered by React Native Web on desktop/web and natively on iOS/Android (workflow runs panel, review panel, host and per-project settings screens, screenshot gallery).
+- `server/` — Node.js (`>=22.13.0`) daemon modules: Gitea client, issue poller, embedded workflow runtime, DAG engine (`server/workflow-engine/`: definition compiler, scheduler, step executors, verification profiles), `direct_pr` / `grill_plan` preset registry, step adapters, identity bridge (`team-collab` roster / `tea` / env credentials), agent-harness bridge, evidence manager, screenshot pipeline, task store.
+- `shared/` — Pure logic shared by client and daemon: Zod RPC contracts (`contracts.ts`, `workflow-rpc-contracts.ts`), settings schema (`settings.ts`), prompt templates (`prompts.ts`), and workflow types.
+- `scripts/` — Release automation (`prepare-release.mjs`, `registry-pin-check.mjs`, `sync-paseo-registry.mjs`, `generate-release-promo.mjs`) and the screenshot pipeline (`capture-screenshots.mjs`).
+- `preview/` — Dev-only Vite + React Native Web showcase harness (`npm run preview`, fictional Acme Corp fixtures in `preview/showcase.ts` with shimmed host modules in `preview/host.tsx` / `preview/ui.tsx`). Excluded from `package.json` `files`.
+- `tests/` — Vitest unit, component, host-module boundary, server-entry, and settings-schema guard tests. Excluded from `package.json` `files`.
+
+## Verify Every Change
+
+Run these checks before considering a change complete:
+
+```bash
+npm run typecheck
+npm test
+npm run lint
+npm run format:check
+npm run pack:check
+```
+
+For visual or interactive UI changes, also build or inspect the fictional preview sandbox:
+
+```bash
+npx vite build --config preview/vite.config.ts --outDir ../dist/preview-check
+npm run preview
+```
+
+Refresh marketplace screenshots from the sandbox after meaningful UI changes (requires `npm i --no-save playwright`; uses system Google Chrome when available):
+
+```bash
+npm run screenshots
+```
+
+When reloading a local Paseo plugin checkout:
+
+```bash
+paseo plugin reload gitea-workflow
+paseo plugin logs gitea-workflow
+```
+
+## Paseo Plugin Constraints
+
+1. **Module Folders**: Paseo only bundles plugin modules under `client/`, `server/`, `shared/`, plus `index.client.tsx` and `index.server.ts`. Do not import runtime code from `tests/` or other folders into plugin entries.
+2. **Host Modules Only**: Installed plugins have no `node_modules` at runtime. Source files may import only `react`, `react-native`, `zod`, `@tanstack/react-query`, `@getpaseo/plugin*`, relative plugin files (including type-only imports), and `node:*` built-ins on the server side. Zero third-party npm runtime dependencies. Enforced by `tests/host-modules.test.ts`.
+3. **Host-Scoped Settings Registration**: The host-scoped `giteaSettingsDefinition` (`scope: "host"` in `shared/settings.ts`) must be registered via `server.registerSettings(...)` in `index.server.ts`, or clients fail with `does not contribute RPC settings.*.read`. Enforced by `tests/server-entry.test.ts`.
+4. **Settings Schema Evolution**: Do not wrap persisted settings schemas in `.catch()`, `.transform()`, or `.pipe()`; unknown or invalid persisted fields must fall back per-field to defaults, and the schema must serialize cleanly via `z.toJSONSchema()`. Enforced by `tests/settings-schema.test.ts`. Only introduce schema migrations for structural breaking changes.
+5. **RPC Contract Rules**: Every `*Rpc` contract exported from `shared/contracts.ts` and `shared/workflow-rpc-contracts.ts` must have a handler registered via `server.handle(...)` in `index.server.ts` and a name matching `/^[a-z][a-z0-9._-]*$/`. Enforced by `tests/server-entry.test.ts`.
+6. **Official SDK Only / No Headless Cold-Start**: Use only `context.paseo` captured from RPC or lifecycle invocations (`capturePaseo`); never open independent sockets or client connections to the daemon. The background issue poller starts via `gitea.poller.bootstrap` once a client loads the plugin — purely unattended restarts with zero client activity stay dormant by design.
+7. **Graceful Capability Degradation**: Cross-plugin delegation (`workflow.step.dispatch`), `agent-harness` routing, and `team-collab` roster sync must degrade safely to static plugin settings, `tea` logins, and `GITEA_TOKEN*` env vars when the host does not expose `paseo.plugins.invoke`. Enforced by `tests/host-capabilities.test.ts`.
+
+## Security, Privacy, and Releases
+
+- **Sanitized Screenshots**: Capture README/marketplace screenshots strictly from `npm run screenshots` (`preview/showcase.ts` fictional Acme Corp data), never from real workspaces, private repos, or personal directories.
+- **Credentials**: Gitea tokens resolve from the optional `team-collab` roster, local `tea` logins, or `GITEA_TOKEN_<HOST>` / `GITEA_TOKEN` environment variables. Never log full tokens, write them into workflow artifacts or evidence, or persist them outside host-managed storage.
+- **Versioning**: Package version (`package.json`), README version badges (`README.md`, `README.zh-CN.md`), and `vX.Y.Z` Git tags must match (`RELEASING.md`). Do not bump the package version unless preparing a release. Use `npm run release:prepare`; the Paseo Registry pin is verified with `npm run registry:check` and auto-synced via `npm run registry:sync` (`RELEASING.md` §5).

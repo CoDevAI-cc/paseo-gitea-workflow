@@ -10,5 +10,12 @@
   },
   "requirements": {
     "paseo": ">=0.17.3"
-  }
+  },
+  "icon": "assets/logo.png",
+  "media": [
+    "assets/screenshots/workflow-runs.png",
+    "assets/screenshots/review-cards.png",
+    "assets/screenshots/host-settings.png",
+    "assets/screenshots/workflow-runs-mobile.png"
+  ]
 }

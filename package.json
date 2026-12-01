@@ -26,6 +26,7 @@
     "README.md",
     "README.*.md",
     "LICENSE",
+    "assets/",
     "index.client.tsx",
     "index.server.ts",
     "client/",
@@ -34,12 +35,18 @@
   ],
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p preview/tsconfig.json --noEmit",
     "test": "vitest run",
     "lint": "oxlint",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "pack:check": "npm pack --dry-run --ignore-scripts"
+    "pack:check": "npm pack --dry-run --ignore-scripts",
+    "preview": "vite --config preview/vite.config.ts --host 127.0.0.1",
+    "screenshots": "node scripts/capture-screenshots.mjs",
+    "promo:draft": "node scripts/generate-release-promo.mjs",
+    "release:prepare": "node scripts/prepare-release.mjs",
+    "registry:check": "node scripts/registry-pin-check.mjs",
+    "registry:sync": "node scripts/sync-paseo-registry.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "^0.18.1",
@@ -54,6 +61,7 @@
     "react-native": "0.86.3",
     "react-native-web": "~0.21.0",
     "typescript": "^5.9.3",
+    "vite": "^8.4.0",
     "vitest": "^4.1.6",
     "zod": "^4.4.3"
   },
