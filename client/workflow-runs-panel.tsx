@@ -1,8 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { View, Text, Pressable } from "react-native";
 import type { PluginTheme } from "@getpaseo/plugin";
-import { useRpc, useWorkspace, type PluginWorkspacePanelProps } from "@getpaseo/plugin/client";
+import {
+  useRpc,
+  useTranslation,
+  useWorkspace,
+  type PluginWorkspacePanelProps,
+} from "@getpaseo/plugin/client";
 import { Icon, ScrollView, TextInput, useToast } from "@getpaseo/plugin/client/ui";
+import { messages, type GiteaWorkflowTranslateFn } from "./messages.js";
 import {
   workflowApprovalApproveRpc,
   workflowApprovalDenyRpc,
@@ -21,14 +27,17 @@ import {
   type WorkflowRunItemSummary,
 } from "./run-list-model.js";
 
-function formatStepHarnessBadge(harness: WorkflowHarnessExecutionInfo): string {
+function formatStepHarnessBadge(
+  harness: WorkflowHarnessExecutionInfo,
+  t: GiteaWorkflowTranslateFn,
+): string {
   const providerWithModel = harness.model
     ? `${harness.provider}/${harness.model}`
     : harness.provider;
   if (harness.enabled) {
     return `${harness.role} · ${harness.tier} · ${providerWithModel}`;
   }
-  return `static · ${providerWithModel}`;
+  return t("workflowRuns.staticHarnessBadge", { providerWithModel });
 }
 
 function statusColor(status: string, theme: PluginTheme): string {
@@ -38,9 +47,31 @@ function statusColor(status: string, theme: PluginTheme): string {
   return theme.colors.foregroundMuted;
 }
 
-function formatStatusLabel(status: string): string {
-  if (status === "waiting_approval") return "Awaiting Approval";
-  return status.charAt(0).toUpperCase() + status.slice(1);
+function formatStatusLabel(status: string, t: GiteaWorkflowTranslateFn): string {
+  switch (status) {
+    case "queued":
+      return t("workflowRuns.status.queued");
+    case "pending":
+      return t("workflowRuns.status.pending");
+    case "running":
+      return t("workflowRuns.status.running");
+    case "waiting_approval":
+      return t("workflowRuns.status.waiting_approval");
+    case "blocked":
+      return t("workflowRuns.status.blocked");
+    case "succeeded":
+      return t("workflowRuns.status.succeeded");
+    case "failed":
+      return t("workflowRuns.status.failed");
+    case "cancelled":
+      return t("workflowRuns.status.cancelled");
+    case "skipped":
+      return t("workflowRuns.status.skipped");
+    case "unknown":
+      return t("workflowRuns.status.unknown");
+    default:
+      return status.charAt(0).toUpperCase() + status.slice(1);
+  }
 }
 
 export function WorkflowRunsPanelView({
@@ -49,6 +80,7 @@ export function WorkflowRunsPanelView({
   layout,
   navigation,
 }: PluginWorkspacePanelProps) {
+  const { t } = useTranslation(messages);
   const toast = useToast();
   const workspace = useWorkspace(workspaceId, (ws) => ({ projectId: ws.projectId }));
   const projectId = workspace?.projectId ?? null;
@@ -121,10 +153,10 @@ export function WorkflowRunsPanelView({
           setApprovals(appr.approvals);
         }
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to inspect workflow run");
+        toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.inspectFailed"));
       }
     },
-    [approvalList, projectId, runInspect, toast, workspaceId],
+    [approvalList, projectId, runInspect, t, toast, workspaceId],
   );
 
   useEffect(() => {
@@ -154,11 +186,11 @@ export function WorkflowRunsPanelView({
         runId: detail.runId,
       });
       if (res.error) throw new Error(res.error);
-      toast.show("Workflow cancelled", { variant: "success" });
+      toast.show(t("workflowRuns.toast.cancelled"), { variant: "success" });
       await loadRuns();
       await loadDetail(detail.runId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to cancel run");
+      toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.cancelFailed"));
     } finally {
       setIsPending(false);
     }
@@ -174,11 +206,11 @@ export function WorkflowRunsPanelView({
         runId: detail.runId,
       });
       if (res.error) throw new Error(res.error);
-      toast.show("Workflow resumed", { variant: "success" });
+      toast.show(t("workflowRuns.toast.resumed"), { variant: "success" });
       await loadRuns();
       await loadDetail(detail.runId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to resume run");
+      toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.resumeFailed"));
     } finally {
       setIsPending(false);
     }
@@ -202,14 +234,17 @@ export function WorkflowRunsPanelView({
             workspaceId,
             runId: detail.runId,
             approvalId: pending.approvalId,
-            reason: "Denied from Workflow Runs panel",
+            reason: t("workflowRuns.denyReason"),
           });
       if (res.error) throw new Error(res.error);
-      toast.show(approve ? "Step approved" : "Step denied", { variant: "success" });
+      toast.show(
+        approve ? t("workflowRuns.toast.stepApproved") : t("workflowRuns.toast.stepDenied"),
+        { variant: "success" },
+      );
       await loadRuns();
       await loadDetail(detail.runId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to submit approval");
+      toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.approvalFailed"));
     } finally {
       setIsPending(false);
     }
@@ -226,11 +261,11 @@ export function WorkflowRunsPanelView({
         stepId,
       });
       if (res.error) throw new Error(res.error);
-      toast.show("Step retried", { variant: "success" });
+      toast.show(t("workflowRuns.toast.stepRetried"), { variant: "success" });
       await loadRuns();
       await loadDetail(detail.runId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to retry step");
+      toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.retryFailed"));
     } finally {
       setIsPending(false);
     }
@@ -249,11 +284,11 @@ export function WorkflowRunsPanelView({
       });
       if (res.error) throw new Error(res.error);
       setInteractionDraft("");
-      toast.show("Interaction answered and resumed", { variant: "success" });
+      toast.show(t("workflowRuns.toast.interactionResumed"), { variant: "success" });
       await loadRuns();
       await loadDetail(detail.runId);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to send response");
+      toast.error(err instanceof Error ? err.message : t("workflowRuns.toast.interactionFailed"));
     } finally {
       setIsPending(false);
     }
@@ -264,7 +299,7 @@ export function WorkflowRunsPanelView({
       return (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
           <Text style={{ fontSize: 13, color: theme.colors.foregroundMuted, textAlign: "center" }}>
-            No active or completed workflows found in this workspace.
+            {t("workflowRuns.emptyList")}
           </Text>
         </View>
       );
@@ -305,7 +340,7 @@ export function WorkflowRunsPanelView({
                 </Text>
               </View>
               <Text style={{ fontSize: 11, fontWeight: "600", color: badgeColor }}>
-                {formatStatusLabel(run.status)}
+                {formatStatusLabel(run.status, t)}
               </Text>
             </Pressable>
           );
@@ -319,7 +354,7 @@ export function WorkflowRunsPanelView({
       return (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
           <Text style={{ fontSize: 13, color: theme.colors.foregroundMuted }}>
-            Select a workflow run to view details
+            {t("workflowRuns.selectRun")}
           </Text>
         </View>
       );
@@ -328,7 +363,9 @@ export function WorkflowRunsPanelView({
     if (!detail) {
       return (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 24 }}>
-          <Text style={{ fontSize: 13, color: theme.colors.foregroundMuted }}>Loading run...</Text>
+          <Text style={{ fontSize: 13, color: theme.colors.foregroundMuted }}>
+            {t("workflowRuns.loadingRun")}
+          </Text>
         </View>
       );
     }
@@ -355,7 +392,7 @@ export function WorkflowRunsPanelView({
                 color: statusColor(detail.status, theme),
               }}
             >
-              {formatStatusLabel(detail.status)}
+              {formatStatusLabel(detail.status, t)}
             </Text>
             {detail.status === "running" || detail.status === "waiting_approval" ? (
               <Pressable
@@ -371,7 +408,9 @@ export function WorkflowRunsPanelView({
                   borderColor: theme.colors.border,
                 }}
               >
-                <Text style={{ fontSize: 12, color: theme.colors.foreground }}>Cancel Run</Text>
+                <Text style={{ fontSize: 12, color: theme.colors.foreground }}>
+                  {t("workflowRuns.cancelRun")}
+                </Text>
               </Pressable>
             ) : null}
             {detail.status === "blocked" || detail.status === "cancelled" ? (
@@ -387,7 +426,7 @@ export function WorkflowRunsPanelView({
                 }}
               >
                 <Text style={{ fontSize: 12, color: theme.colors.accentForeground }}>
-                  Resume Run
+                  {t("workflowRuns.resumeRun")}
                 </Text>
               </Pressable>
             ) : null}
@@ -406,16 +445,15 @@ export function WorkflowRunsPanelView({
             }}
           >
             <Text style={{ fontSize: 13, fontWeight: "600", color: theme.colors.foreground }}>
-              Interaction Requested
+              {t("workflowRuns.interactionRequested")}
             </Text>
             <Text style={{ fontSize: 13, color: theme.colors.foregroundMuted }}>
-              {detail.pendingInteraction.question ??
-                "The workflow is requesting your input to proceed:"}
+              {detail.pendingInteraction.question ?? t("workflowRuns.interactionDefaultPrompt")}
             </Text>
             <TextInput
               value={interactionDraft}
               onChangeText={setInteractionDraft}
-              placeholder="Type your response..."
+              placeholder={t("workflowRuns.interactionPlaceholder")}
               multiline
               style={{
                 minHeight: 64,
@@ -442,7 +480,7 @@ export function WorkflowRunsPanelView({
                 }}
               >
                 <Text style={{ fontSize: 12, color: theme.colors.accentForeground }}>
-                  Send reply
+                  {t("workflowRuns.sendReply")}
                 </Text>
               </Pressable>
             </View>
@@ -466,7 +504,7 @@ export function WorkflowRunsPanelView({
               marginBottom: 10,
             }}
           >
-            DAG Execution Steps
+            {t("workflowRuns.dagStepsHeader")}
           </Text>
           {detail.stepAttempts.map((step, index) => (
             <View
@@ -493,7 +531,11 @@ export function WorkflowRunsPanelView({
                 }}
               >
                 <Text style={{ fontSize: 13, fontWeight: "500", color: theme.colors.foreground }}>
-                  {index + 1}. {step.stepId} (#{step.attempt})
+                  {t("workflowRuns.stepHeading", {
+                    index: index + 1,
+                    stepId: step.stepId,
+                    attempt: step.attempt,
+                  })}
                 </Text>
                 <Text
                   style={{
@@ -502,7 +544,7 @@ export function WorkflowRunsPanelView({
                     color: statusColor(step.status, theme),
                   }}
                 >
-                  {step.status}
+                  {formatStatusLabel(step.status, t)}
                 </Text>
               </View>
 
@@ -519,7 +561,7 @@ export function WorkflowRunsPanelView({
                     }}
                   >
                     <Text style={{ fontSize: 11, color: theme.colors.foregroundMuted }}>
-                      {formatStepHarnessBadge(step.harness)}
+                      {formatStepHarnessBadge(step.harness, t)}
                     </Text>
                   </View>
                   {step.harness.enabled && step.harness.lazyToolSlice ? (
@@ -551,7 +593,7 @@ export function WorkflowRunsPanelView({
               ) : null}
               {step.failureReason ? (
                 <Text style={{ fontSize: 12, color: theme.colors.statusDanger }}>
-                  Reason: {step.failureReason}
+                  {t("workflowRuns.stepReason", { reason: step.failureReason })}
                 </Text>
               ) : null}
 
@@ -568,7 +610,9 @@ export function WorkflowRunsPanelView({
                     }}
                   >
                     <Text style={{ fontSize: 12, color: theme.colors.foreground }}>
-                      {step.isSubagent ? "View Sub-agent" : "View Chat"}
+                      {step.isSubagent
+                        ? t("workflowRuns.viewSubagent")
+                        : t("workflowRuns.viewChat")}
                     </Text>
                   </Pressable>
                 ) : null}
@@ -587,7 +631,7 @@ export function WorkflowRunsPanelView({
                       }}
                     >
                       <Text style={{ fontSize: 12, color: theme.colors.accentForeground }}>
-                        Approve
+                        {t("workflowRuns.approve")}
                       </Text>
                     </Pressable>
                     <Pressable
@@ -601,7 +645,7 @@ export function WorkflowRunsPanelView({
                         backgroundColor: theme.colors.statusDanger,
                       }}
                     >
-                      <Text style={{ fontSize: 12, color: "#fff" }}>Deny</Text>
+                      <Text style={{ fontSize: 12, color: "#fff" }}>{t("workflowRuns.deny")}</Text>
                     </Pressable>
                   </>
                 ) : null}
@@ -618,7 +662,9 @@ export function WorkflowRunsPanelView({
                       backgroundColor: theme.colors.surface2,
                     }}
                   >
-                    <Text style={{ fontSize: 12, color: theme.colors.foreground }}>Retry Step</Text>
+                    <Text style={{ fontSize: 12, color: theme.colors.foreground }}>
+                      {t("workflowRuns.retryStep")}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -645,7 +691,7 @@ export function WorkflowRunsPanelView({
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Icon name="Workflow" size={17} color={theme.colors.accent} />
           <Text style={{ fontSize: 15, fontWeight: "600", color: theme.colors.foreground }}>
-            Workflow Runs
+            {t("workflowRuns.title")}
           </Text>
         </View>
         <Pressable
@@ -664,7 +710,9 @@ export function WorkflowRunsPanelView({
           }}
         >
           <Icon name="RefreshCw" size={12} color={theme.colors.foregroundMuted} />
-          <Text style={{ fontSize: 12, color: theme.colors.foregroundMuted }}>Refresh</Text>
+          <Text style={{ fontSize: 12, color: theme.colors.foregroundMuted }}>
+            {t("workflowRuns.refresh")}
+          </Text>
         </Pressable>
       </View>
 
@@ -684,7 +732,9 @@ export function WorkflowRunsPanelView({
                 onPress={() => setSelectedRunId(null)}
                 style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
               >
-                <Text style={{ fontSize: 13, color: theme.colors.accent }}>← Back to List</Text>
+                <Text style={{ fontSize: 13, color: theme.colors.accent }}>
+                  {t("workflowRuns.backToList")}
+                </Text>
               </Pressable>
             </View>
             {renderDetail()}

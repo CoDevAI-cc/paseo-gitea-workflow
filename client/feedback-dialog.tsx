@@ -1,18 +1,12 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
+import { useTranslation } from "@getpaseo/plugin/client";
+import { messages } from "./messages.js";
 
 export interface FeedbackDialogProps {
   onSubmit: (feedback: string) => void;
   onCancel: () => void;
 }
-
-const PRESET_TAGS = [
-  "🎨 Visual / CSS Defect",
-  "🧪 Missing Unit Test",
-  "⚠️ Unhandled Edge Case",
-  "⚡ Performance Regressed",
-  "📝 Documentation / Naming",
-] as const;
 
 interface TagPillProps {
   tag: string;
@@ -32,7 +26,19 @@ const TagPill = React.memo(function TagPill({ tag, onSelect }: TagPillProps) {
 });
 
 export function FeedbackDialog({ onSubmit, onCancel }: FeedbackDialogProps) {
+  const { t } = useTranslation(messages);
   const [text, setText] = useState("");
+
+  const presetTags = useMemo(
+    () => [
+      t("feedbackDialog.tags.visual"),
+      t("feedbackDialog.tags.unitTest"),
+      t("feedbackDialog.tags.edgeCase"),
+      t("feedbackDialog.tags.performance"),
+      t("feedbackDialog.tags.docs"),
+    ],
+    [t],
+  );
 
   const handleAddTag = useCallback((tag: string) => {
     setText((prev) => {
@@ -56,21 +62,18 @@ export function FeedbackDialog({ onSubmit, onCancel }: FeedbackDialogProps) {
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.badgeWarning}>
-          <Text style={styles.badgeWarningText}>CHANGE REQUEST</Text>
+          <Text style={styles.badgeWarningText}>{t("feedbackDialog.badge")}</Text>
         </View>
-        <Text style={styles.title}>Guide the Agent&apos;s Next Iteration</Text>
+        <Text style={styles.title}>{t("feedbackDialog.title")}</Text>
       </View>
 
-      <Text style={styles.subtitle}>
-        Provide actionable feedback. The agent will resume coding in the existing worktree to fix
-        issues.
-      </Text>
+      <Text style={styles.subtitle}>{t("feedbackDialog.subtitle")}</Text>
 
       {/* Preset Quick Tags */}
       <View style={styles.tagSection}>
-        <Text style={styles.tagLabel}>Quick Tags:</Text>
+        <Text style={styles.tagLabel}>{t("feedbackDialog.quickTagsLabel")}</Text>
         <View style={styles.tagsRow}>
-          {PRESET_TAGS.map((tag) => (
+          {presetTags.map((tag) => (
             <TagPill key={tag} tag={tag} onSelect={handleAddTag} />
           ))}
         </View>
@@ -78,7 +81,7 @@ export function FeedbackDialog({ onSubmit, onCancel }: FeedbackDialogProps) {
 
       <TextInput
         style={styles.input}
-        placeholder="Describe the defect, expected behavior, or missing test cases..."
+        placeholder={t("feedbackDialog.placeholder")}
         placeholderTextColor="#64748b"
         multiline
         value={text}
@@ -87,13 +90,15 @@ export function FeedbackDialog({ onSubmit, onCancel }: FeedbackDialogProps) {
       />
 
       <View style={styles.footer}>
-        <Text style={styles.charCount}>{text.length} characters</Text>
+        <Text style={styles.charCount}>
+          {t("feedbackDialog.charCount", { count: text.length })}
+        </Text>
         <View style={styles.actions}>
           <Pressable style={styles.cancelBtn} onPress={onCancel}>
-            <Text style={styles.cancelBtnText}>Cancel</Text>
+            <Text style={styles.cancelBtnText}>{t("feedbackDialog.cancel")}</Text>
           </Pressable>
           <Pressable style={submitStyle} onPress={handleSubmit} disabled={!canSubmit}>
-            <Text style={styles.submitBtnText}>Dispatch Fix to Agent</Text>
+            <Text style={styles.submitBtnText}>{t("feedbackDialog.submit")}</Text>
           </Pressable>
         </View>
       </View>

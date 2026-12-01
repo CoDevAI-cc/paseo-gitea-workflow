@@ -13,16 +13,39 @@ const mockInteractionRespond = vi.fn().mockResolvedValue({
   error: null,
 });
 
-vi.mock("@getpaseo/plugin/client", () => ({
-  useRpc: (def: { name?: string }) => {
-    if (def?.name === "gitea.tasks.list") return mockListTasks;
-    if (def?.name === "gitea.tasks.approve") return mockApproveTask;
-    if (def?.name === "gitea.tasks.reject") return mockRejectTask;
-    if (def?.name === "workflow.run.inspect") return mockRunInspect;
-    if (def?.name === "workflow.interaction.respond") return mockInteractionRespond;
-    return vi.fn();
-  },
-}));
+vi.mock("@getpaseo/plugin/client", async () => {
+  const { default: zhCN } = await import("../client/locales/zh-CN.json");
+  const translate = (key: string, params?: Record<string, string | number>) => {
+    let cursor: unknown = zhCN;
+    for (const part of key.split(".")) {
+      if (cursor && typeof cursor === "object" && part in (cursor as Record<string, unknown>)) {
+        cursor = (cursor as Record<string, unknown>)[part];
+      } else {
+        return key;
+      }
+    }
+    let text = typeof cursor === "string" ? cursor : key;
+    if (params) {
+      for (const [k, v] of Object.entries(params)) {
+        text = text.replaceAll(`{{${k}}}`, String(v));
+      }
+    }
+    return text;
+  };
+
+  return {
+    defineTranslations: (config: unknown) => config,
+    useTranslation: () => ({ t: translate, locale: "zh-CN" }),
+    useRpc: (def: { name?: string }) => {
+      if (def?.name === "gitea.tasks.list") return mockListTasks;
+      if (def?.name === "gitea.tasks.approve") return mockApproveTask;
+      if (def?.name === "gitea.tasks.reject") return mockRejectTask;
+      if (def?.name === "workflow.run.inspect") return mockRunInspect;
+      if (def?.name === "workflow.interaction.respond") return mockInteractionRespond;
+      return vi.fn();
+    },
+  };
+});
 
 import { ReviewPanel } from "../client/review-panel.js";
 

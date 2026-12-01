@@ -1,0 +1,378 @@
+{
+  "plugin": {
+    "name": "Gitea Workflow",
+    "openWorkbench": "Open Gitea Workflow"
+  },
+  "workbench": {
+    "tabDag": "DAG Workflow",
+    "tabReview": "Review Cards"
+  },
+  "workflowRuns": {
+    "title": "Workflow Runs",
+    "refresh": "Refresh",
+    "backToList": "← Back to List",
+    "emptyList": "No active or completed workflows found in this workspace.",
+    "selectRun": "Select a workflow run to view details",
+    "loadingRun": "Loading run...",
+    "cancelRun": "Cancel Run",
+    "resumeRun": "Resume Run",
+    "interactionRequested": "Interaction Requested",
+    "interactionDefaultPrompt": "The workflow is requesting your input to proceed:",
+    "interactionPlaceholder": "Type your response...",
+    "sendReply": "Send reply",
+    "dagStepsHeader": "DAG Execution Steps",
+    "stepHeading": "{{index}}. {{stepId}} (#{{attempt}})",
+    "stepReason": "Reason: {{reason}}",
+    "viewSubagent": "View Sub-agent",
+    "viewChat": "View Chat",
+    "approve": "Approve",
+    "deny": "Deny",
+    "retryStep": "Retry Step",
+    "staticHarnessBadge": "static · {{providerWithModel}}",
+    "denyReason": "Denied from Workflow Runs panel",
+    "status": {
+      "queued": "Queued",
+      "pending": "Pending",
+      "running": "Running",
+      "waiting_approval": "Awaiting Approval",
+      "blocked": "Blocked",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "skipped": "Skipped",
+      "unknown": "Unknown"
+    },
+    "toast": {
+      "inspectFailed": "Failed to inspect workflow run",
+      "cancelled": "Workflow cancelled",
+      "cancelFailed": "Failed to cancel run",
+      "resumed": "Workflow resumed",
+      "resumeFailed": "Failed to resume run",
+      "stepApproved": "Step approved",
+      "stepDenied": "Step denied",
+      "approvalFailed": "Failed to submit approval",
+      "stepRetried": "Step retried",
+      "retryFailed": "Failed to retry step",
+      "interactionResumed": "Interaction answered and resumed",
+      "interactionFailed": "Failed to send response"
+    }
+  },
+  "reviewPanel": {
+    "allProjects": "All",
+    "emptyTitle": "No Gitea Tasks Active",
+    "emptySubtitle": "Tasks with label \"Agent Auto\" or \"Agent Plan\" in registered repositories will appear here automatically.",
+    "tabs": {
+      "discussion": "Discussion",
+      "artifacts": "Artifacts",
+      "evidence": "Verification",
+      "audit": "Audit"
+    },
+    "interaction": {
+      "defaultQuestion": "Which databases need to be supported?",
+      "placeholder": "Enter reply...",
+      "sending": "Sending...",
+      "send": "Send Reply",
+      "sent": "✓ Reply sent",
+      "missingContext": "Failed to send: missing project or workspace context",
+      "sendFailed": "Failed to send: {{error}}"
+    },
+    "preview": {
+      "label": "LIVE SANDBOX APP",
+      "openApp": "Open App ↗"
+    },
+    "hibernated": {
+      "label": "SANDBOX SERVICE HIBERNATED (IDLE > 24H)",
+      "subtitle": "Dev service auto-stopped to conserve resources. Will restart on new review iteration."
+    },
+    "reviewBadges": {
+      "staticTitle": "Stage 1: Static Code Review",
+      "staticDefaultSummary": "Audited",
+      "dynamicTitle": "Stage 2: Sandbox Dynamic Review",
+      "dynamicViewports": "{{count}} Viewports Verified",
+      "dynamicDefault": "Runtime Test Matrix Passed"
+    },
+    "matrix": {
+      "title": "Logic Verification Matrix",
+      "passed": "✓ {{count}} Passed",
+      "failed": "✕ {{count}} Failed",
+      "input": "Input",
+      "expected": "Expected",
+      "actual": "Actual"
+    },
+    "taskCard": {
+      "prOpened": "PR OPENED",
+      "collapseDetails": "▴ Collapse Details",
+      "viewFullIssue": "▾ View Full Issue",
+      "diffTitle": "Verified Code Changes",
+      "filesTouched": "{{count}} files touched",
+      "approveAndCreatePr": "✓ Approve & Create PR",
+      "requestChanges": "✕ Request Changes"
+    },
+    "taskStates": {
+      "queued": "Queued",
+      "worktree_creating": "Creating Worktree",
+      "coding": "Coding",
+      "static_reviewing": "Static Review",
+      "sandbox_provisioning": "Provisioning Sandbox",
+      "dynamic_reviewing": "Dynamic Review",
+      "shipping": "Shipping PR",
+      "self_review": "Self Review",
+      "screenshotting": "Capturing Screenshots",
+      "pr_creating": "Creating PR",
+      "pending_human_review": "Pending Human Review",
+      "done": "Done",
+      "failed": "Failed"
+    },
+    "status": {
+      "approved": "✓ Task approved! Gitea Issue updated & PR finalized.",
+      "approveFailed": "Failed approving task: {{error}}",
+      "rejected": "Task returned to agent with your review feedback.",
+      "rejectFailed": "Failed rejecting task: {{error}}",
+      "error": "Error: {{error}}",
+      "unknownError": "Unknown error"
+    },
+    "audit": {
+      "claimedTitle": "Issue Claimed",
+      "claimedDesc": "Claimed Issue #{{issueNumber}}",
+      "claimedFallback": "Claimed task",
+      "stepTitle": "Step: {{stepId}}",
+      "harnessSummary": "Harness: {{role}} · {{tier}} ({{providerWithModel}})"
+    }
+  },
+  "auditTimeline": {
+    "empty": "No audit records yet"
+  },
+  "feedbackDialog": {
+    "badge": "CHANGE REQUEST",
+    "title": "Guide the Agent's Next Iteration",
+    "subtitle": "Provide actionable feedback. The agent will resume coding in the existing worktree to fix issues.",
+    "quickTagsLabel": "Quick Tags:",
+    "tags": {
+      "visual": "🎨 Visual / CSS Defect",
+      "unitTest": "🧪 Missing Unit Test",
+      "edgeCase": "⚠️ Unhandled Edge Case",
+      "performance": "⚡ Performance Regressed",
+      "docs": "📝 Documentation / Naming"
+    },
+    "placeholder": "Describe the defect, expected behavior, or missing test cases...",
+    "charCount": "{{count}} characters",
+    "cancel": "Cancel",
+    "submit": "Dispatch Fix to Agent"
+  },
+  "screenshotGallery": {
+    "emptyTitle": "No Visual Proof Available",
+    "emptySubtitle": "Screenshots will be automatically captured once dev server starts.",
+    "closeZoom": "✕ Close",
+    "zoomHint": "Click to zoom in",
+    "clickToEnlarge": "🔍 Click to Enlarge",
+    "capturedToDisk": "Screenshot captured to disk"
+  },
+  "settings": {
+    "loading": "Loading configuration...",
+    "loadFailed": "Failed to load configuration",
+    "retry": "Retry",
+    "reload": "Reload",
+    "inheritGlobal": "Inherit global default",
+    "legacyPolicy": "Legacy compatible policy ({{value}})",
+    "workflowPolicies": {
+      "directPrRecommended": "Direct PR (0 Gates · Recommended)",
+      "directPr": "Direct PR (0 Gates)",
+      "grillPlan": "Grilling Plan Confirmation (1 Gate · Grilling)"
+    },
+    "repairCycles": {
+      "0": "0 cycles (no auto-repair)",
+      "1": "1 cycle",
+      "2": "2 cycles (default)",
+      "3": "3 cycles",
+      "4": "4 cycles",
+      "5": "5 cycles"
+    },
+    "intervals": {
+      "30": "30s",
+      "60": "60s (default)",
+      "120": "120s",
+      "300": "300s"
+    },
+    "retentions": {
+      "30": "30 days",
+      "90": "90 days (recommended)",
+      "180": "180 days",
+      "365": "365 days"
+    },
+    "changeModes": {
+      "defaultPermissions": "Default Permissions",
+      "autoReview": "Auto-review",
+      "fullAccessNoPrompt": "Full Access (no confirmation)",
+      "autoMode": "Auto mode",
+      "acceptEdits": "Accept File Edits",
+      "bypassPermissions": "Bypass Permissions",
+      "planMode": "Plan Mode",
+      "build": "Build",
+      "fullAccessBuild": "Full Access (maps to Build)",
+      "defaultMode": "Default",
+      "fullAccess": "Full Access"
+    },
+    "harness": {
+      "connected": "Connected · {{count}} specialist roles ready",
+      "disabled": "Disabled · falling back to static engine config",
+      "modeLabel": "Agent Harness Mode",
+      "statusLabel": "Agent Harness Status",
+      "modes": {
+        "auto": "Auto-managed (route role, engine & slice by phase)",
+        "providerLocked": "Provider-locked (route tier & slice only)",
+        "disabled": "Disabled (static config only)"
+      },
+      "projectModes": {
+        "auto": "Auto-managed (role + engine + slice)",
+        "providerLocked": "Provider-locked (tier & slice only)",
+        "disabled": "Disabled (static config)"
+      }
+    },
+    "identities": {
+      "noCredentials": "No credentials",
+      "tokenAndSsh": "Token + SSH",
+      "tokenReady": "Token ready",
+      "sshOnly": "SSH only (missing API Token)",
+      "autoMatch": "Auto-match (prefer Team Collab / tea default)",
+      "inheritIdentity": "Inherit global default identity",
+      "currentSelected": "Currently selected ({{value}})",
+      "rosterConnected": "Team Collab connected · {{count}} Gitea identities available",
+      "rosterTea": "Detected {{count}} local tea login identities",
+      "syncFailed": "Failed to sync local accounts"
+    },
+    "diagnostics": {
+      "connected": "Connected ({{auth}}) · {{count}} pending",
+      "teamSuffix": " · Team: {{preset}} ({{rolesCount}})",
+      "missingToken": "Gitea Token not found",
+      "nonGiteaRemote": "Non-Gitea remote"
+    },
+    "confirm": {
+      "defaultTitle": "Confirm Action",
+      "enableAutomationTitle": "Enable Automation",
+      "enableAutomationMessage": "Once enabled, issues with trigger labels (Agent Auto / Agent Plan) in authorized projects will be processed automatically in new worktrees. Continue?",
+      "enableAutomationConfirm": "Enable",
+      "authorizeProjectTitle": "Authorize Project Automation",
+      "authorizeProjectMessage": "Authorize project {{projectId}} to automatically execute matching issues?",
+      "authorizeProjectConfirm": "Authorize",
+      "cancel": "Cancel",
+      "confirm": "Confirm",
+      "processing": "Processing..."
+    },
+    "sections": {
+      "automation": "Automation",
+      "identity": "Gitea Identity",
+      "triggerLabels": "Trigger Labels & Modes",
+      "agentModel": "Agent & Model",
+      "customPrompts": "Custom Prompts",
+      "scheduling": "Scheduling",
+      "discoveredProjects": "Discovered Projects",
+      "projectConfig": "Project Config: {{name}}",
+      "promptOverrides": "Prompt Overrides",
+      "diagnostics": "Diagnostics (Read-Only)"
+    },
+    "host": {
+      "enabledLabel": "Auto-process Issues",
+      "enabledHint": "When enabled, only processes issues with Agent Auto or Agent Plan labels in authorized projects",
+      "policyLabel": "Default Workflow Policy",
+      "policyHint": "Default flow control when an issue has neither agent-auto nor agent-plan label",
+      "repairLabel": "Max Automatic Repair Cycles",
+      "repairHint": "Max same-session repair rounds when tests or review fail; creates a [WIP] PR if exceeded",
+      "baseBranchLabel": "Global Default Base Branch",
+      "baseBranchHint": "Fallback when no project branch is set (e.g., main, develop). Leave blank to auto-detect remote HEAD",
+      "identityLabel": "Default Gitea Identity",
+      "identityHint": "Used to fetch issues, set worktree Git commit author, push branches, and create PRs; reuses Team Collab roster and local tea logins",
+      "preferAssigneeLabel": "Prefer Issue Assignee",
+      "preferAssigneeHint": "When enabled, claims, commits, and opens PRs as the matched enabled member if the issue assignee has a valid token; falls back to default otherwise",
+      "syncLabel": "Identity Roster Sync",
+      "syncAction": "Sync Local Accounts",
+      "syncingAction": "Syncing...",
+      "agentAutoLabel": "Agent Auto (Fully Automated)",
+      "agentAutoHint": "Add issue label agent-auto or agent:auto. Claims the issue, implements via TDD, runs tests, performs dual-axis review (with auto-repair), and opens a PR with 0 manual gates.",
+      "agentPlanLabel": "Agent Plan (Plan Review)",
+      "agentPlanHint": "Add issue label agent-plan or agent:plan. Produces a Grilling decision brief and module plan first; proceeds through implementation, review, and PR delivery after 1 approval.",
+      "providerLabel": "Agent Engine",
+      "providerHint": "Coding agent used to execute automated development tasks",
+      "providerClaudeRecommended": "Claude Code (Recommended)",
+      "modelLabel": "Model (Optional)",
+      "modelHint": "Leave blank to auto-match via the Agent Harness 4-tier matrix (e.g., pro, flash, gemini-4-argon)",
+      "changeModeLabel": "Agent Change Mode",
+      "changeModeHint": "Configure agent execution and permission mode (e.g., Codex Full Access)",
+      "variablesLabel": "Available Variables",
+      "autoPromptLabel": "Agent Auto Prompt Template",
+      "autoPromptHint": "System prompt template for Agent Auto mode; leave blank to use built-in default. Supports variable interpolation.",
+      "autoPromptAction": "Restore Built-in Auto Template",
+      "planPromptLabel": "Agent Plan Prompt Template",
+      "planPromptHint": "System prompt template for Agent Plan mode; leave blank to use built-in default. Supports variable interpolation.",
+      "planPromptAction": "Restore Built-in Plan Template",
+      "reviewPromptLabel": "Agent Review Prompt Template",
+      "reviewPromptHint": "System prompt template for independent-review stage; leave blank to use built-in default. Supports variable interpolation.",
+      "reviewPromptAction": "Restore Built-in Review Template",
+      "promptPlaceholder": "Leave blank to use built-in default template...",
+      "pollIntervalLabel": "Poll Interval",
+      "retentionLabel": "Evidence Retention",
+      "noProjectsLabel": "No Git Projects Detected",
+      "noProjectsHint": "Paseo currently has no registered Git projects",
+      "detailsAction": "Details"
+    },
+    "project": {
+      "enabledLabel": "Allow Automated Execution",
+      "enabledHint": "Automatically dispatches an agent only when enabled and the issue has a trigger label (Agent Auto / Agent Plan)",
+      "baseBranchLabel": "Default Base Branch",
+      "baseBranchHint": "Source branch for task worktrees and target branch for PRs (e.g., develop, main). Leave blank to inherit global or detect remote",
+      "identityLabel": "Project Gitea Identity Override (Optional)",
+      "identityHint": "Leave blank to inherit global default identity; when set, prioritizes this account for fetching and delivery",
+      "assigneeLabel": "Assignee Dynamic Match Override (Optional)",
+      "assigneeHint": "Leave blank to inherit the global \"Prefer Issue Assignee\" toggle",
+      "assigneeOn": "Enabled (prefer switching identity to issue assignee)",
+      "assigneeOff": "Disabled (always use project/global selected identity)",
+      "policyLabel": "Workflow Policy Override (Optional)",
+      "policyHint": "Leave blank to inherit global default workflow policy",
+      "harnessModeLabel": "Harness Mode Override (Optional)",
+      "harnessModeHint": "Leave blank to inherit global config",
+      "providerLabel": "Agent Engine Override (Optional)",
+      "providerHint": "Leave blank to inherit global config",
+      "reviewProviderLabel": "Independent Review Engine Override (Optional)",
+      "reviewProviderHint": "Leave blank to keep Agent Harness heterogeneous review engine (default Antigravity)",
+      "changeModeLabel": "Change Mode Override",
+      "changeModeHint": "Leave blank to inherit global config (e.g., override to Codex Full Access)",
+      "modelLabel": "Model Override (Optional)",
+      "modelHint": "Leave blank to inherit global config or auto-match via Agent Harness 4-tier matrix (e.g., pro, flash, gemini-4-argon)",
+      "autoPromptLabel": "Agent Auto Prompt Override (Optional)",
+      "planPromptLabel": "Agent Plan Prompt Override (Optional)",
+      "reviewPromptLabel": "Agent Review Prompt Override (Optional)",
+      "promptHint": "Leave blank to inherit global config. Click Clear Overrides below to reset to global inheritance.",
+      "promptPlaceholder": "Leave blank to inherit global config...",
+      "fillAutoAction": "Fill Default Auto Template",
+      "fillPlanAction": "Fill Default Plan Template",
+      "fillReviewAction": "Fill Default Review Template",
+      "clearOverridesAction": "Clear Overrides (Restore Inheritance)",
+      "giteaUrlLabel": "Gitea URL",
+      "unknown": "Unknown",
+      "repoLabel": "Repository",
+      "unresolved": "Unresolved",
+      "authSourceLabel": "Auth Source",
+      "authNone": "none",
+      "connectionLabel": "Connection Status",
+      "connectionStates": {
+        "connected": "Connected",
+        "unauthorized": "Unauthorized",
+        "unreachable": "Unreachable",
+        "not_gitea": "Non-Gitea Remote",
+        "unknown": "Unknown"
+      },
+      "activeIdentityLabel": "Active Identity",
+      "diagnosticDetailLabel": "Diagnostic Details",
+      "agentTeamLabel": "Workspace Agent Team",
+      "agentTeamValue": "{{slug}} · {{preset}} ({{count}} roles)",
+      "backToList": "Back to Project List"
+    }
+  },
+  "previewShell": {
+    "tabs": {
+      "dag": "DAG Workflow",
+      "review": "Review Cards",
+      "settings": "Plugin Settings"
+    },
+    "disclaimer": "Fictional Acme data · not a real workspace"
+  }
+}

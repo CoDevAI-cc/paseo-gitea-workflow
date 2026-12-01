@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { View, Text } from "react-native";
-import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
+import { useTranslation, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsCard,
   SettingsSection,
@@ -17,6 +17,7 @@ import {
   isLegacyWorkflowPolicy,
   type SelectOption,
 } from "./host-settings.js";
+import { messages, type GiteaWorkflowTranslateFn } from "./messages.js";
 import { PromptEditorField } from "./prompt-editor-field.js";
 import {
   DEFAULT_AGENT_AUTO_PROMPT,
@@ -25,26 +26,23 @@ import {
   PROMPT_PLACEHOLDERS,
 } from "../shared/prompts.js";
 
-function getProjectWorkflowPolicyOptions(currentValue?: string) {
+function getProjectWorkflowPolicyOptions(
+  currentValue: string | undefined,
+  t: GiteaWorkflowTranslateFn,
+) {
   const options: Array<{ label: string; value: string }> = [
-    { label: "继承全局默认", value: "" },
-    { label: "直通 PR (0 卡点)", value: "direct_pr" },
-    { label: "质询方案确认 (1 卡点 · Grilling)", value: "grill_plan" },
+    { label: t("settings.inheritGlobal"), value: "" },
+    { label: t("settings.workflowPolicies.directPr"), value: "direct_pr" },
+    { label: t("settings.workflowPolicies.grillPlan"), value: "grill_plan" },
   ];
   if (currentValue && isLegacyWorkflowPolicy(currentValue)) {
     options.push({
-      label: `旧版兼容策略 (${currentValue})`,
+      label: t("settings.legacyPolicy", { value: currentValue }),
       value: currentValue,
     });
   }
   return options;
 }
-
-const preferIssueAssigneeOverrideOptions: SelectOption[] = [
-  { label: "继承全局默认", value: "" },
-  { label: "开启 (优先按 Issue 指派人切换身份)", value: "true" },
-  { label: "关闭 (严格固定使用项目/全局所选身份)", value: "false" },
-];
 
 function getPreferIssueAssigneeOverrideValue(override?: boolean): string {
   if (override === true) return "true";
@@ -56,6 +54,24 @@ function parsePreferIssueAssigneeOverrideValue(val: string): boolean | undefined
   if (val === "true") return true;
   if (val === "false") return false;
   return undefined;
+}
+
+function formatConnectionStatusLabel(
+  status: string | undefined,
+  t: GiteaWorkflowTranslateFn,
+): string {
+  switch (status) {
+    case "connected":
+      return t("settings.project.connectionStates.connected");
+    case "unauthorized":
+      return t("settings.project.connectionStates.unauthorized");
+    case "unreachable":
+      return t("settings.project.connectionStates.unreachable");
+    case "not_gitea":
+      return t("settings.project.connectionStates.not_gitea");
+    default:
+      return t("settings.project.connectionStates.unknown");
+  }
 }
 
 export interface ProjectDetailSettingsProps {
@@ -77,11 +93,18 @@ export function ProjectDetailSettings({
   onBack,
   onIdentityChanged,
 }: ProjectDetailSettingsProps) {
+  const { t } = useTranslation(messages);
   const values = settings.values;
   const projectSettings = values.projects[projectId] ?? {
     enabled: false,
     readyLabel: "agent-ready",
   };
+
+  const preferIssueAssigneeOverrideOptions: SelectOption[] = [
+    { label: t("settings.inheritGlobal"), value: "" },
+    { label: t("settings.project.assigneeOn"), value: "true" },
+    { label: t("settings.project.assigneeOff"), value: "false" },
+  ];
 
   const mutedColor = useMemo(() => ({ color: theme.colors.foregroundMuted }), [theme]);
 
@@ -98,18 +121,20 @@ export function ProjectDetailSettings({
 
   return (
     <View style={{ flex: 1 }}>
-      <SettingsSection title={`项目配置: ${diagnostic?.projectName || projectId}`}>
+      <SettingsSection
+        title={t("settings.sections.projectConfig", { name: diagnostic?.projectName || projectId })}
+      >
         <SettingsCard>
           <SettingsSwitch
-            label="允许自动执行任务"
-            hint="仅当开启且 Issue 包含触发标签 (Agent Auto / Agent Plan) 时自动派发 Agent"
+            label={t("settings.project.enabledLabel")}
+            hint={t("settings.project.enabledHint")}
             value={projectSettings.enabled}
             disabled={settings.saving || diagnostic?.connectionStatus !== "connected"}
             onValueChange={toggleEnabled}
           />
           <SettingsInput
-            label="默认基准分支 (Base Branch)"
-            hint="切出任务工作区的源分支以及 PR 交付的目标分支，如 develop、main。留空则继承全局或探测远端"
+            label={t("settings.project.baseBranchLabel")}
+            hint={t("settings.project.baseBranchHint")}
             initialValue={projectSettings.baseBranch || ""}
             disabled={settings.saving}
             onChangeText={(val: string) => {
@@ -124,13 +149,14 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="项目 Gitea 身份覆盖 (可选)"
-            hint="留空继承全局默认 Gitea 执行身份；指定后该项目固定优先使用此账号拉取与交付"
+            label={t("settings.project.identityLabel")}
+            hint={t("settings.project.identityHint")}
             value={projectSettings.giteaIdentityOverride || ""}
             options={buildGiteaIdentityOptions(
               identities ?? [],
               projectSettings.giteaIdentityOverride,
               true,
+              t,
             )}
             disabled={settings.saving}
             onValueChange={(val: string) => {
@@ -149,8 +175,8 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="指派人动态匹配覆盖 (可选)"
-            hint="留空继承全局“优先匹配 Issue 指派人”开关"
+            label={t("settings.project.assigneeLabel")}
+            hint={t("settings.project.assigneeHint")}
             value={getPreferIssueAssigneeOverrideValue(projectSettings.preferIssueAssigneeOverride)}
             options={preferIssueAssigneeOverrideOptions}
             disabled={settings.saving}
@@ -170,10 +196,12 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="工作流策略覆盖 (可选)"
-            hint="留空继承全局默认工作流策略"
+            label={t("settings.project.policyLabel")}
+            hint={t("settings.project.policyHint")}
             value={projectSettings.workflowPolicyOverride || ""}
-            options={getProjectWorkflowPolicyOptions(projectSettings.workflowPolicyOverride) as any}
+            options={
+              getProjectWorkflowPolicyOptions(projectSettings.workflowPolicyOverride, t) as any
+            }
             disabled={settings.saving}
             onValueChange={(val: string) => {
               const updated = {
@@ -187,15 +215,18 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="Harness 模式覆盖 (可选)"
-            hint="留空继承全局配置"
+            label={t("settings.project.harnessModeLabel")}
+            hint={t("settings.project.harnessModeHint")}
             value={projectSettings.harnessModeOverride || ""}
             options={
               [
-                { label: "继承全局默认", value: "" },
-                { label: "自动托管 (角色 + 引擎 + 切片)", value: "auto" },
-                { label: "锁定引擎 (仅路由档位与切片)", value: "provider_locked" },
-                { label: "停用联动 (静态配置)", value: "disabled" },
+                { label: t("settings.inheritGlobal"), value: "" },
+                { label: t("settings.harness.projectModes.auto"), value: "auto" },
+                {
+                  label: t("settings.harness.projectModes.providerLocked"),
+                  value: "provider_locked",
+                },
+                { label: t("settings.harness.projectModes.disabled"), value: "disabled" },
               ] as any
             }
             disabled={settings.saving}
@@ -211,12 +242,12 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="执行引擎覆盖 (可选)"
-            hint="留空继承全局配置"
+            label={t("settings.project.providerLabel")}
+            hint={t("settings.project.providerHint")}
             value={projectSettings.agentProviderOverride || ""}
             options={
               [
-                { label: "继承全局默认", value: "" },
+                { label: t("settings.inheritGlobal"), value: "" },
                 { label: "Claude Code", value: "claude" },
                 { label: "Codex", value: "codex" },
                 { label: "Google Antigravity", value: "antigravity" },
@@ -248,12 +279,12 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="独立审查引擎覆盖 (可选)"
-            hint="留空时保持 Agent Harness 审查专家异构引擎（默认 Antigravity）"
+            label={t("settings.project.reviewProviderLabel")}
+            hint={t("settings.project.reviewProviderHint")}
             value={projectSettings.reviewProviderOverride || ""}
             options={
               [
-                { label: "继承全局默认", value: "" },
+                { label: t("settings.inheritGlobal"), value: "" },
                 { label: "Claude Code", value: "claude" },
                 { label: "Codex", value: "codex" },
                 { label: "Google Antigravity", value: "antigravity" },
@@ -274,13 +305,14 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsSelect
-            label="模式覆盖 (Change Mode)"
-            hint="留空继承全局配置，如覆盖为 Codex 的 Full Access 等"
+            label={t("settings.project.changeModeLabel")}
+            hint={t("settings.project.changeModeHint")}
             value={projectSettings.agentChangeModeOverride || ""}
             options={
               getAgentChangeModeOptions(
                 projectSettings.agentProviderOverride || values.agentProvider,
                 true,
+                t,
               ) as any
             }
             disabled={settings.saving}
@@ -296,8 +328,8 @@ export function ProjectDetailSettings({
             }}
           />
           <SettingsInput
-            label="模型覆盖 (可选)"
-            hint="留空时继承全局配置或按 Agent Harness 四档矩阵自动匹配（如 pro、flash、gemini-4-argon）"
+            label={t("settings.project.modelLabel")}
+            hint={t("settings.project.modelHint")}
             initialValue={projectSettings.agentModelOverride || ""}
             disabled={settings.saving}
             onChangeText={(val: string) => {
@@ -314,20 +346,20 @@ export function ProjectDetailSettings({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="提示词覆盖 (Prompt Overrides)">
+      <SettingsSection title={t("settings.sections.promptOverrides")}>
         <SettingsCard>
           <SettingsRow
-            label="可用插值变量"
+            label={t("settings.host.variablesLabel")}
             hint={PROMPT_PLACEHOLDERS.map((p) => `{{${p.key}}}`).join(", ")}
           />
           <PromptEditorField
-            label="Agent Auto 提示词覆盖 (可选)"
-            hint="留空继承全局配置。若需完全重置为继承全局，可点击下方清除覆盖"
+            label={t("settings.project.autoPromptLabel")}
+            hint={t("settings.project.promptHint")}
             value={projectSettings.agentAutoPromptOverride ?? ""}
-            actionLabel="填充默认 Auto 模板"
+            actionLabel={t("settings.project.fillAutoAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空继承全局配置..."
+            placeholder={t("settings.project.promptPlaceholder")}
             onAction={() => {
               const updated = {
                 ...values.projects,
@@ -350,13 +382,13 @@ export function ProjectDetailSettings({
             }}
           />
           <PromptEditorField
-            label="Agent Plan 提示词覆盖 (可选)"
-            hint="留空继承全局配置。若需完全重置为继承全局，可点击下方清除覆盖"
+            label={t("settings.project.planPromptLabel")}
+            hint={t("settings.project.promptHint")}
             value={projectSettings.agentPlanPromptOverride ?? ""}
-            actionLabel="填充默认 Plan 模板"
+            actionLabel={t("settings.project.fillPlanAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空继承全局配置..."
+            placeholder={t("settings.project.promptPlaceholder")}
             onAction={() => {
               const updated = {
                 ...values.projects,
@@ -379,13 +411,13 @@ export function ProjectDetailSettings({
             }}
           />
           <PromptEditorField
-            label="Agent Review 提示词覆盖 (可选)"
-            hint="留空继承全局配置。若需完全重置为继承全局，可点击下方清除覆盖"
+            label={t("settings.project.reviewPromptLabel")}
+            hint={t("settings.project.promptHint")}
             value={projectSettings.agentReviewPromptOverride ?? ""}
-            actionLabel="填充默认 Review 模板"
+            actionLabel={t("settings.project.fillReviewAction")}
             disabled={settings.saving}
             theme={theme}
-            placeholder="留空继承全局配置..."
+            placeholder={t("settings.project.promptPlaceholder")}
             onAction={() => {
               const updated = {
                 ...values.projects,
@@ -409,7 +441,7 @@ export function ProjectDetailSettings({
           />
           <SettingsAction
             label=""
-            actionLabel="清除覆盖（恢复继承）"
+            actionLabel={t("settings.project.clearOverridesAction")}
             disabled={settings.saving}
             onPress={() => {
               const updated = {
@@ -427,33 +459,37 @@ export function ProjectDetailSettings({
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="触发标签与模式 (Trigger Labels & Modes)">
+      <SettingsSection title={t("settings.sections.triggerLabels")}>
         <SettingsCard>
           <SettingsRow
-            label="Agent Auto (全自动模式)"
-            hint="添加 Issue 标签 agent-auto 或 agent:auto。认领后按 TDD 完成编码、测试校验、独立双轴审查（含自动返修）并创建 PR，全程 0 人工卡点。"
+            label={t("settings.host.agentAutoLabel")}
+            hint={t("settings.host.agentAutoHint")}
           />
           <SettingsRow
-            label="Agent Plan (规划审查模式)"
-            hint="添加 Issue 标签 agent-plan 或 agent:plan。先输出 Grilling 关键决策质询与模块方案，经单次人工确认后自动完成编码、独立审查与 PR 交付。"
+            label={t("settings.host.agentPlanLabel")}
+            hint={t("settings.host.agentPlanHint")}
           />
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="诊断信息 (Read-Only)">
+      <SettingsSection title={t("settings.sections.diagnostics")}>
         <SettingsCard>
-          <SettingsRow label="Gitea 地址">
-            <Text style={mutedColor}>{diagnostic?.baseUrl || "未知"}</Text>
+          <SettingsRow label={t("settings.project.giteaUrlLabel")}>
+            <Text style={mutedColor}>{diagnostic?.baseUrl || t("settings.project.unknown")}</Text>
           </SettingsRow>
-          <SettingsRow label="仓库坐标">
+          <SettingsRow label={t("settings.project.repoLabel")}>
             <Text style={mutedColor}>
-              {diagnostic?.repoOwner ? `${diagnostic.repoOwner}/${diagnostic.repoName}` : "未解析"}
+              {diagnostic?.repoOwner
+                ? `${diagnostic.repoOwner}/${diagnostic.repoName}`
+                : t("settings.project.unresolved")}
             </Text>
           </SettingsRow>
-          <SettingsRow label="认证来源">
-            <Text style={mutedColor}>{diagnostic?.authSource || "none"}</Text>
+          <SettingsRow label={t("settings.project.authSourceLabel")}>
+            <Text style={mutedColor}>
+              {diagnostic?.authSource || t("settings.project.authNone")}
+            </Text>
           </SettingsRow>
-          <SettingsRow label="连通状态">
+          <SettingsRow label={t("settings.project.connectionLabel")}>
             <Text
               style={{
                 color:
@@ -462,29 +498,37 @@ export function ProjectDetailSettings({
                     : theme.colors.statusDanger,
               }}
             >
-              {diagnostic?.connectionStatus || "unknown"}
+              {formatConnectionStatusLabel(diagnostic?.connectionStatus, t)}
             </Text>
           </SettingsRow>
           {diagnostic?.activeIdentity ? (
-            <SettingsRow label="当前生效身份">
+            <SettingsRow label={t("settings.project.activeIdentityLabel")}>
               <Text style={mutedColor}>
                 {`${diagnostic.activeIdentity.name} (@${diagnostic.activeIdentity.giteaUsername || diagnostic.activeIdentity.id} · ${diagnostic.activeIdentity.source})`}
               </Text>
             </SettingsRow>
           ) : null}
           {diagnostic?.errorMessage ? (
-            <SettingsRow label="诊断详情">
+            <SettingsRow label={t("settings.project.diagnosticDetailLabel")}>
               <Text style={{ color: theme.colors.statusDanger }}>{diagnostic.errorMessage}</Text>
             </SettingsRow>
           ) : null}
           {diagnostic?.agentTeam ? (
-            <SettingsRow label="工作区 Agent Team">
+            <SettingsRow label={t("settings.project.agentTeamLabel")}>
               <Text style={mutedColor}>
-                {`${diagnostic.agentTeam.projectSlug} · ${diagnostic.agentTeam.preset} (${diagnostic.agentTeam.rolesCount} 角色)`}
+                {t("settings.project.agentTeamValue", {
+                  slug: diagnostic.agentTeam.projectSlug,
+                  preset: diagnostic.agentTeam.preset,
+                  count: diagnostic.agentTeam.rolesCount,
+                })}
               </Text>
             </SettingsRow>
           ) : null}
-          <SettingsAction label="" actionLabel="返回项目列表" onPress={onBack} />
+          <SettingsAction
+            label=""
+            actionLabel={t("settings.project.backToList")}
+            onPress={onBack}
+          />
         </SettingsCard>
       </SettingsSection>
     </View>

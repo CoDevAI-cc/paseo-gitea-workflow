@@ -1,6 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { GiteaWorkbenchPanel } from "./client/gitea-workbench-panel.js";
 import { HostSettingsScreen } from "./client/host-settings.js";
+import { messages } from "./client/messages.js";
 import { bootstrapPollerRpc } from "./shared/contracts.js";
 
 export default function contribute(plugin: PluginClientContext) {
@@ -13,7 +14,7 @@ export default function contribute(plugin: PluginClientContext) {
   cleanups.push(
     plugin.addWorkspacePanel({
       id: "gitea-workflow-review",
-      title: "Gitea Workflow",
+      title: messages.message("plugin.name"),
       icon: "GitPullRequest",
       context: "workspace",
       locations: ["workspace", "explorer"],
@@ -25,7 +26,7 @@ export default function contribute(plugin: PluginClientContext) {
     cleanups.push(
       plugin.addCommandCenterItem({
         id: "open-gitea-workflow",
-        title: "Open Gitea Workflow",
+        title: messages.message("plugin.openWorkbench"),
         icon: "GitPullRequest",
         context: "workspace",
         onSelect({ openPanel }) {
@@ -38,7 +39,7 @@ export default function contribute(plugin: PluginClientContext) {
   cleanups.push(
     plugin.addSettingsScreen({
       id: "config",
-      title: "Gitea Workflow",
+      title: messages.message("plugin.name"),
       icon: "GitBranch",
       Component: (props) => <HostSettingsScreen {...props} />,
     }),
