@@ -201,14 +201,22 @@ async function main() {
   const previousCommit = typeof entry.artifact.commit === "string" ? entry.artifact.commit : "";
   const repoCommitSynced = !hasRepoCommit || entry.repository.commit === commit;
 
-  if (previousCommit === commit && repoCommitSynced) {
+  const previousTag = entry.artifact.tag;
+  const nextArtifact = { ...entry.artifact, commit };
+  // If the reviewer recorded a release tag, keep it in sync with the new pin;
+  // validation rejects a tag that no longer points at the reviewed commit.
+  if (typeof previousTag === "string") {
+    nextArtifact.tag = tag;
+  }
+
+  if (previousCommit === commit && repoCommitSynced && previousTag === nextArtifact.tag) {
     console.log(`Registry pin is already up to date at ${commit} (${tag}).`);
     return;
   }
 
   const nextEntry = {
     ...entry,
-    artifact: { ...entry.artifact, commit },
+    artifact: nextArtifact,
     ...(hasRepoCommit ? { repository: { ...entry.repository, commit } } : {}),
   };
   const nextContent = `${JSON.stringify(nextEntry, null, 2)}\n`;
