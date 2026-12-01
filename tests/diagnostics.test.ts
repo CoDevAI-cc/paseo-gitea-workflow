@@ -72,6 +72,44 @@ describe("DiagnosticsService", () => {
     expect(results[0].authorized).toBe(false);
   });
 
+  it("never queries the Gitea API for unauthorized projects even when a token resolves", async () => {
+    const fetchReadyIssues = vi.fn().mockResolvedValue([]);
+    const getClient = vi.fn().mockReturnValue({ fetchReadyIssues });
+    const mockResolver = {
+      resolveProject: vi.fn().mockResolvedValue({
+        projectId: "proj-unauthorized",
+        projectName: "My App",
+        host: "git.example.com",
+        baseUrl: "https://git.example.com",
+        token: "secret-token",
+        repoOwner: "org",
+        repoName: "my-app",
+        authSource: "tea",
+      }),
+    };
+    const mockPool = { getClient };
+    const mockSettings = {
+      isProjectAuthorized: vi.fn().mockReturnValue(false),
+      getReadyLabel: vi.fn().mockReturnValue("agent-ready"),
+    };
+
+    const service = new DiagnosticsService(
+      mockResolver as any,
+      mockPool as any,
+      mockSettings as any,
+    );
+    const results = await service.diagnoseProjects([
+      { projectId: "proj-unauthorized", projectRootPath: "/app" } as any,
+    ]);
+
+    expect(results).toHaveLength(1);
+    expect(getClient).not.toHaveBeenCalled();
+    expect(fetchReadyIssues).not.toHaveBeenCalled();
+    expect(results[0].connectionStatus).toBe("connected");
+    expect(results[0].pendingIssueCount).toBeUndefined();
+    expect(results[0].authorized).toBe(false);
+  });
+
   it("populates project agentTeam and top-level harnessStatus when agent-harness is available", async () => {
     const mockResolver = {
       resolveProject: vi.fn().mockResolvedValue({

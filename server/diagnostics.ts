@@ -140,19 +140,24 @@ export class DiagnosticsService {
           let connectionStatus: GiteaProjectDiagnostic["connectionStatus"] = "connected";
           let errorMessage: string | undefined;
 
-          try {
-            const client = this.clientPool.getClient({
-              giteaUrl: resolved.baseUrl,
-              giteaToken: resolved.token,
-              repoOwner: resolved.repoOwner,
-              repoName: resolved.repoName,
-              listenLabel: readyLabel,
-            });
-            const issues = await client.fetchReadyIssues();
-            pendingIssueCount = issues.length;
-          } catch (clientErr) {
-            connectionStatus = "unreachable";
-            errorMessage = (clientErr as Error).message;
+          // Only hit the Gitea API for projects the user enabled. Unauthorized
+          // projects are resolved locally (host-bound token presence is still
+          // reported) but never queried.
+          if (authorized) {
+            try {
+              const client = this.clientPool.getClient({
+                giteaUrl: resolved.baseUrl,
+                giteaToken: resolved.token,
+                repoOwner: resolved.repoOwner,
+                repoName: resolved.repoName,
+                listenLabel: readyLabel,
+              });
+              const issues = await client.fetchReadyIssues();
+              pendingIssueCount = issues.length;
+            } catch (clientErr) {
+              connectionStatus = "unreachable";
+              errorMessage = (clientErr as Error).message;
+            }
           }
 
           return {

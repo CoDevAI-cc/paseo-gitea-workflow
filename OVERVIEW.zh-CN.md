@@ -1,29 +1,30 @@
 # Gitea Workflow
 
-Gitea Workflow 在 Paseo 内提供 Gitea Issue 到 PR 的自动化研发流水线，集成进程内 DAG 引擎、多源 Gitea 凭据发现、自动测试与代码审查质量门禁以及工作区审批工作台。
+Gitea Workflow 在 Paseo 内把 Gitea Issue 变成经过审查的 Pull Request。给 Issue 打上触发标签后，插件自动认领、创建隔离的 Git Worktree、让编码智能体完成实现、执行验证与独立审查门禁，并把 PR 交付回你的 Gitea 服务端；需要时可以在关键节点插入人工审批。
 
-## 核心机制
+## 工作方式
 
-### 1. Gitea 项目发现与多身份凭据解析
+1. **仓库发现**：通过每个项目的 Git `origin` 识别 Gitea 服务端、`owner/repo`；自动忽略 `github.com` 与 `gitlab.com`。
+2. **触发**：插件轮询已启用的项目，寻找带就绪标签（默认 `agent-ready`）且附有 `agent-auto` 或 `agent-plan` 的 Issue。`agent-auto` 走零卡点 `direct_pr` 流水线；`agent-plan` 走 `grill_plan`，在编写任何代码之前先暂停等你确认方案。
+3. **实现与验证**：编码智能体在隔离 Worktree 中工作。随后质量门禁运行你的 typecheck、lint 与测试脚本，并由只读审查智能体独立审查；发现问题会自动恢复编码会话返修（默认最多 2 轮）。门禁全部通过后创建正式 PR；耗尽轮次仍有阻塞时改为交付 `[WIP]` PR。
+4. **审查**：每次运行都会出现在工作区面板中，包含实时 DAG 步骤、智能体在运行中向你提出的问题、审批/拒绝按钮，以及测试结果、截图、diff 与审查审计轨迹等证据。
 
-- 通过解析 Git `origin` 远端（`server/git-remote.ts`、`server/resolver.ts`）识别自建 Gitea 实例与 `owner/repo`，支持 HTTP/HTTPS、SSH 与 SCP 形态远端及 `ssh -G` 别名解析，自动跳过 `github.com` 与 `gitlab.com`。
-- 按优先级从可选 `team-collab` 插件（存在 `paseo.plugins.invoke` 时）、本机 `tea` CLI 登录配置（`config.yml` 与 `tea login list -o json`）以及 `GITEA_TOKEN_<HOST>` / `GITEA_TOKEN` 环境变量解析 API Token 与提交身份。
-- 支持全局默认身份、单项目身份覆盖与 Issue 指派人匹配（`preferIssueAssignee`），并在创建 Worktree 时写入对应的 Git 提交作者与 SSH 密钥配置。
+## 凭据与身份
 
-### 2. Issue 轮询与进程内 DAG 工作流运行时
+插件不会向无法确认是自己 Gitea 的服务端发送任何 Token。凭据按主机解析，优先级为：`GITEA_TOKEN_<HOST>` 环境变量（如 `GITEA_TOKEN_GITEA_CORP_COM`）、URL 或 SSH 主机匹配的本机 `tea` CLI 登录、可选 Team Collab 插件中的成员身份。裸 `GITEA_TOKEN` 只在该主机被其他来源确认是 Gitea 时才会使用；任何 Token 都不会经明文 `http://` 传输。新建 Worktree 中的提交使用匹配成员的作者姓名、邮箱与 SSH 密钥。
 
-- `MultiProjectPoller` 定时扫描已授权 Git 项目中带就绪标签（默认 `agent-ready`）的 Issue，依据 `agent-auto` / `agent:auto` 或 `agent-plan` / `agent:plan` 路由至 `gitea.issue-to-pr`（0 卡点 `direct_pr`）或 `gitea.issue-to-pr.plan`（1 卡点 `grill_plan`）预设流水线。
-- 在插件进程内运行 DAG 调度、步骤尝试、人工交互问答、审批门禁与产物存储（`server/embedded-workflow-runtime.ts`），状态落盘于 `<PASEO_HOME>/workflows/` 与 `<PASEO_HOME>/plugins/gitea-workflow/`，并按配置周期自动清理过期产物（默认 90 天）。
-- 通过客户端初始化调用（`gitea.poller.bootstrap`）、插件 RPC 处理器与被动生命周期 Hook（`workspace.create.after`、`agent.create.after`）捕获 `context.paseo` 并启动后台轮询，不建立独立的 Daemon WebSocket 连接。
+## 前置准备
 
-### 3. 质量门禁、智能体启动路由与审批工作台
+- **Gitea**：面向自建 Gitea 服务端。Issue 轮询需要一个能读取 Issue 并创建 Pull Request 的 Token。
+- **Issue 标签**：给 Issue 添加 `agent-ready`（或你配置的就绪标签），并附 `agent-auto`（全自动交付）或 `agent-plan`（方案确认卡点）。
+- **宿主机工具**：Paseo Daemon 所在主机需要 `git`；`tea` 为可选，用于自动发现登录态。
 
-- 通过 `resolveWorkflowAgentLaunch` 解析编码与只读审查智能体配置：当宿主支持 `paseo.plugins.invoke` 且接入 `agent-harness` 时按阶段与专家角色路由；否则探测 `paseo.providers.listModels` 默认模型或回落至 `<provider>/default`，不强行拼接本地私有网关模型别名。
-- `gitea.quality_gate` 执行工作区静态校验与独立代码审查，未通过时自动恢复编码会话返修（最多 `maxAutomaticRepairCycles` 轮），全部通过后由 `gitea.deliver_pr` 创建正式 PR，超限则创建 `[WIP]` PR。
-- 注册 **Gitea Workflow** 工作区面板（切换「DAG 工作流」与「审查卡片」）、`Open Gitea Workflow` Command Center 入口及宿主/项目配置界面（`id: "config"`、`scope: "host"`）。
+## 配置
+
+先全局启用插件，再逐个项目授权；未授权的项目不会被查询。项目级可覆盖就绪标签、基准分支、工作流策略（`direct_pr` / `grill_plan`）、Gitea 身份以及交给编码与审查智能体的提示词模板。全局配置覆盖轮询间隔（默认 60 秒）、并发运行上限（3）、自动返修轮数（2）、运行期间写回 Issue 的标签（`agent-in-progress`、`agent-reviewed`）以及证据留存期（默认 90 天，到期自动清理）。
 
 ## 已知限制
 
-- 由于严格依赖 Paseo 处理器与生命周期 Hook 注入的 `context.paseo`，Daemon 纯无头重启且无任何客户端连接或工作区/智能体事件触发前，后台 Issue 轮询器不会主动冷启动。
-- 跨插件联动能力（`agent-harness` 专家路由、`team-collab` 实时 RPC 名录同步与远程 `workflow.step.dispatch` 步骤委托）依赖宿主提供 `paseo.plugins.invoke`；在标准版 Paseo 上将自动停用 `agent-harness` 路由并回落至本机 `tea` 或环境变量凭据。
-- 宿主机需具备 `git`（以及可选的 `tea` 与 `ocr`）CLI，分别用于仓库远端解析、`tea` 登录态读取及审查规则委托解析。
+- 后台轮询在 Paseo 客户端连接或插件 RPC 执行时启动；纯无头重启的 Daemon 在此之前保持休眠。
+- `agent-harness` 角色路由与 Team Collab 实时名录联动仅在暴露 `paseo.plugins.invoke` 的宿主机上生效；其他环境下回落到 `tea` 与环境变量凭据及静态配置。
+- 运行状态与证据保存在 Daemon 主机的 Paseo 主目录下（默认 `~/.paseo`），不会发送给插件作者。

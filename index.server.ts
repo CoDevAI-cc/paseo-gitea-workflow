@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { tmpdir, homedir } from "node:os";
+import { homedir } from "node:os";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   approveTaskRpc,
@@ -38,9 +38,10 @@ export default function contribute(server: PluginServerContext) {
   const settingsManager = new SettingsManager(settingsHandle);
   const settingsReady = settingsManager.initialize().catch(() => {});
 
-  const dataDir = process.env.PASEO_HOME
-    ? join(process.env.PASEO_HOME, "plugins", "gitea-workflow")
-    : join(tmpdir(), "paseo-gitea-workflow");
+  // Keep run state inside the Paseo home directory (defaults to ~/.paseo)
+  // instead of a shared temporary directory, so per-host data stays put
+  // across reboots and is not readable by other users.
+  const dataDir = join(getPaseoHome(), "plugins", "gitea-workflow");
   const storePath = join(dataDir, "tasks.json");
   const store = new TaskStore(storePath);
   const indexPath = join(dataDir, "issue-index.json");
