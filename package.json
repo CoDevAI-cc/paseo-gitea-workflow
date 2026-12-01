@@ -39,7 +39,10 @@
     "lint": "oxlint",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "pack:check": "npm pack --dry-run --ignore-scripts"
+    "pack:check": "npm pack --dry-run --ignore-scripts",
+    "release:prepare": "node scripts/prepare-release.mjs",
+    "registry:check": "node scripts/registry-pin-check.mjs",
+    "registry:sync": "node scripts/sync-paseo-registry.mjs"
   },
   "devDependencies": {
     "@getpaseo/plugin": "^0.18.1",
