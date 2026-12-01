@@ -983,11 +983,10 @@ export class GiteaIdentityBridge {
       return hostCandidates.has(parsed.hostname) || hostCandidates.has(parsed.host);
     }
 
-    if (identity.sshHost) {
-      return false;
-    }
-
-    return Boolean(identity.token || identity.sshKeyPath);
+    // An identity without an explicit server binding (giteaUrl / sshHost) must
+    // never match a host; otherwise its token would be sent to Git servers
+    // that are not the identity's own Gitea instance.
+    return false;
   }
 
   resolveIdentityForHost(params: {
