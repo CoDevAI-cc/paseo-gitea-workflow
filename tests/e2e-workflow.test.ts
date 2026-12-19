@@ -36,7 +36,7 @@ describe("E2E Automated Task to Review Flow (Multi-Project)", () => {
       token: "tok-123",
       repoOwner: "shop",
       repoName: "storefront",
-      authSource: "tea",
+      authSource: "gt",
     });
 
     const client = clientPool.getClient({
@@ -129,7 +129,7 @@ describe("E2E Automated Task to Review Flow (Multi-Project)", () => {
       token: "tok-456",
       repoOwner: "org",
       repoName: "repo",
-      authSource: "tea",
+      authSource: "gt",
     });
 
     const client = clientPool.getClient({

@@ -205,7 +205,7 @@ describe("HostSettingsScreen", () => {
           repoOwner: "shop",
           repoName: "store",
           connectionStatus: "connected",
-          authSource: "tea",
+          authSource: "gt",
           authorized: false,
           readyLabel: "agent-ready",
           pendingIssueCount: 3,
@@ -238,7 +238,7 @@ describe("HostSettingsScreen", () => {
     );
 
     expect(await screen.findByText("ecommerce-store")).toBeDefined();
-    expect(screen.getByText("已连接 (tea) · 3 个待办")).toBeDefined();
+    expect(screen.getByText("已连接 (gt) · 3 个待办")).toBeDefined();
     expect(screen.getByText("external-app")).toBeDefined();
     expect(screen.getByText("非 Gitea 远端")).toBeDefined();
     expect(screen.getByText("Agent Auto (全自动模式)")).toBeDefined();
@@ -439,7 +439,7 @@ describe("HostSettingsScreen", () => {
           repoOwner: "corp",
           repoName: "team-service",
           connectionStatus: "connected",
-          authSource: "tea",
+          authSource: "gt",
           authorized: true,
           readyLabel: "agent-ready",
           pendingIssueCount: 2,
@@ -469,7 +469,7 @@ describe("HostSettingsScreen", () => {
     );
 
     expect(await screen.findByText("team-service")).toBeDefined();
-    expect(screen.getByText("已连接 (tea) · 2 个待办 · Team: fullstack (5)")).toBeDefined();
+    expect(screen.getByText("已连接 (gt) · 2 个待办 · Team: fullstack (5)")).toBeDefined();
     expect(screen.getByText("Agent Harness 状态")).toBeDefined();
     expect(screen.getByText("已连接 · 8 个专家角色就绪")).toBeDefined();
 
@@ -641,7 +641,7 @@ describe("HostSettingsScreen", () => {
         },
         {
           id: "bob",
-          source: "tea",
+          source: "gt",
           name: "Bob Chen",
           email: "bob@example.com",
           giteaUsername: "bob",
@@ -669,7 +669,7 @@ describe("HostSettingsScreen", () => {
         },
         {
           id: "bob",
-          source: "tea",
+          source: "gt",
           name: "Bob Chen",
           email: "bob@example.com",
           giteaUsername: "bob",
@@ -1061,7 +1061,7 @@ describe("HostSettingsScreen", () => {
             repoOwner: "org",
             repoName: "my-project",
             connectionStatus: "connected",
-            authSource: "tea",
+            authSource: "gt",
             authorized: true,
             readyLabel: "agent-ready",
             agentTeam: {

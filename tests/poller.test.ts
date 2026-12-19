@@ -818,7 +818,7 @@ describe("MultiProjectPoller", () => {
             token: "tok",
             repoOwner: "org",
             repoName: "repo",
-            authSource: "tea",
+            authSource: "gt",
           }),
         } as any,
         clientPool: {

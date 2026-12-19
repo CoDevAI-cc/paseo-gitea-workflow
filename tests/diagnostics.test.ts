@@ -11,7 +11,7 @@ describe("DiagnosticsService", () => {
         token: "secret-token-12345",
         repoOwner: "org",
         repoName: "repo",
-        authSource: "tea",
+        authSource: "gt",
       }),
     };
     const mockClient = {
@@ -38,7 +38,7 @@ describe("DiagnosticsService", () => {
     const diag = results[0];
     expect(diag.projectId).toBe("proj-1");
     expect(diag.connectionStatus).toBe("connected");
-    expect(diag.authSource).toBe("tea");
+    expect(diag.authSource).toBe("gt");
     expect(diag.pendingIssueCount).toBe(1);
     expect(diag.authorized).toBe(true);
     expect(diag.readyLabel).toBe("agent-ready");
@@ -84,7 +84,7 @@ describe("DiagnosticsService", () => {
         token: "secret-token",
         repoOwner: "org",
         repoName: "my-app",
-        authSource: "tea",
+        authSource: "gt",
       }),
     };
     const mockPool = { getClient };
@@ -120,7 +120,7 @@ describe("DiagnosticsService", () => {
         token: "secret-token",
         repoOwner: "org",
         repoName: "my-app",
-        authSource: "tea",
+        authSource: "gt",
       }),
     };
     const mockPool = {
@@ -193,7 +193,7 @@ describe("DiagnosticsService", () => {
           token: "tok",
           repoOwner: "org",
           repoName: proj.projectId,
-          authSource: "tea",
+          authSource: "gt",
         };
       }),
     };

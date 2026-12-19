@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { IssueRunIndexStore } from "../server/store.js";
 
 describe("IssueRunIndexStore", () => {
@@ -90,5 +90,45 @@ describe("IssueRunIndexStore", () => {
     expect(entry).not.toBeNull();
     expect(entry?.issueTitle).toBe("Warning: Setting NODE_TLS_REJECT_UNAUTHORIZED");
     expect(entry?.issueBody).toBe("Stack trace: error in node fetch with self-signed certificate");
+  });
+
+  it("loads surviving entries and strips unrecognized legacy identitySource values per row", async () => {
+    await writeFile(
+      testFilePath,
+      JSON.stringify([
+        {
+          id: "proj-1::org/repo#1",
+          projectId: "proj-1",
+          repoOwner: "org",
+          repoName: "repo",
+          issueNumber: 1,
+          runId: "run-legacy",
+          identitySource: "legacy-cli",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z",
+        },
+        {
+          id: "proj-1::org/repo#2",
+          projectId: "proj-1",
+          repoOwner: "org",
+          repoName: "repo",
+          issueNumber: 2,
+          runId: "run-gt",
+          identitySource: "gt",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          updatedAt: "2026-12-01T00:00:00.000Z",
+        },
+      ]),
+      "utf8",
+    );
+
+    const legacyEntry = await store.getEntryByRunId("run-legacy");
+    expect(legacyEntry).not.toBeNull();
+    expect(legacyEntry?.issueNumber).toBe(1);
+    expect(legacyEntry?.identitySource).toBeUndefined();
+
+    const gtEntry = await store.getEntryByRunId("run-gt");
+    expect(gtEntry).not.toBeNull();
+    expect(gtEntry?.identitySource).toBe("gt");
   });
 });
