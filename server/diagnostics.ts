@@ -131,7 +131,7 @@ export class DiagnosticsService {
               readyLabel,
               errorMessage:
                 resolved.errorMessage ||
-                "No Gitea authentication token found via tea or environment",
+                "No Gitea authentication token found via gt or environment",
               ...(agentTeam ? { agentTeam } : {}),
             };
           }
