@@ -489,7 +489,7 @@ export class MultiProjectPoller {
           let runToken = resolved.token;
           let runBaseUrl = resolved.baseUrl;
           let identityId: string | undefined;
-          let identitySource: "team-collab" | "tea" | "env" | undefined;
+          let identitySource: "team-collab" | "gt" | "tea" | "env" | undefined;
           let authorName: string | undefined;
           let authorEmail: string | undefined;
           let giteaUsername: string | undefined;

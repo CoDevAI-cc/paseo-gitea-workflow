@@ -19,7 +19,7 @@
 - **宿主机设置演进**：已发布版本的 `giteaSettingsDefinition`（`shared/settings.ts`，`scope: "host"`）须保持向后兼容：禁止使用 `.catch()` / `.transform()` / `.pipe()` 包裹持久化 Schema，未知或非法的持久化字段必须按字段回落默认值，且 Schema 必须可通过 `z.toJSONSchema()` 干净序列化（由 `tests/settings-schema.test.ts` 自动化守卫）。仅结构破坏性变更才引入 Schema 迁移。
 - **RPC 契约守卫**：`shared/contracts.ts` 与 `shared/workflow-rpc-contracts.ts` 导出的每个 `*Rpc` 契约必须在 `index.server.ts` 中通过 `server.handle(...)` 注册处理器，命名匹配 `/^[a-z][a-z0-9._-]*$/`（由 `tests/server-entry.test.ts` 自动化守卫）。
 - **零外部运行时依赖**：所有 `client/`、`server/`、`shared/` 代码仅允许引用 `@getpaseo/plugin*`、`react`、`react-native`、`zod`、`@tanstack/react-query` 与服务端 `node:*` 内置模块（由 `tests/host-modules.test.ts` 自动化守卫）。
-- **标准版降级路径**：跨插件委托（`workflow.step.dispatch`）、`agent-harness` 路由与 `team-collab` 名录联动在宿主机未暴露 `paseo.plugins.invoke` 时必须安全降级（回落静态插件设置、本机 `tea` 登录与 `GITEA_TOKEN*` 环境变量），由 `tests/host-capabilities.test.ts` 守卫。
+- **标准版降级路径**：跨插件委托（`workflow.step.dispatch`）、`agent-harness` 路由与 `team-collab` 名录联动在宿主机未暴露 `paseo.plugins.invoke` 时必须安全降级（回落静态插件设置、本机 `gt` 登录与 `GITEA_TOKEN*` 环境变量），由 `tests/host-capabilities.test.ts` 守卫。
 
 ## 3. 文档与插件市场合规规则
 

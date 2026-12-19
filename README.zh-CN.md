@@ -19,7 +19,7 @@
 
 ## 核心能力
 
-1. **零配置 Gitea 仓库发现与多身份凭据解析**：根据项目 Git `origin` 远端自动匹配自建 Gitea 实例与 `owner/repo`，按优先级复用可选的 `team-collab` 成员身份、本机 `tea` 登录配置或环境变量（`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`）。凭据仅在该项目主机是已知的 Gitea 服务端时才会附加（通过 `GITEA_TOKEN_<HOST>` 变量、`tea` 登录 URL/ssh_host 或身份绑定的服务端 URL 识别）；裸 `GITEA_TOKEN` 永远不会发送到未绑定主机，且任何 Token 都不会经明文 `http://` 传输。
+1. **零配置 Gitea 仓库发现与多身份凭据解析**：根据项目 Git `origin` 远端自动匹配自建 Gitea 实例与 `owner/repo`，按优先级复用可选的 `team-collab` 成员身份、本机 `gt`（Gitea CLI）登录态（`gt auth status` / `gt auth token` + `gitea-cli/hosts.yml`）、仅读文件的旧版 `tea/config.yml` 渐进回退（不启动 `tea` 子进程）或环境变量（`GITEA_TOKEN_<HOST>`，以及通过 HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST` 绑定的 `GITEA_TOKEN`）。凭据仅在该项目主机是已知的 Gitea 服务端时才会附加（通过 `GITEA_TOKEN_<HOST>` 变量、匹配的 HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST`、`gt` / `tea` 登录 URL/ssh_host 或身份绑定的服务端 URL 识别）；裸 `GITEA_TOKEN` 永远不会发送到未绑定主机，且任何 Token 都不会经明文 `http://` 传输。
 2. **进程内嵌 DAG 工作流引擎**：直接在插件进程内运行 `direct_pr`（0 卡点直通交付）与 `grill_plan`（1 卡点质询确认）预设流水线，管理步骤执行、人工交互问答、审批门禁与产物留存。
 3. **自动质量门禁与同会话返修**：执行工作区验证（`typecheck` / `tsc` / `go vet` / `cargo check`）与只读独立审查，失败时在同会话内自动返修（最多 `maxAutomaticRepairCycles` 次，默认 `2` 次），耗尽后交付 `[WIP]` PR 避免工作区滞留。
 4. **统一工作台与设置面板**：注册 **Gitea Workflow** 工作区面板（切换「DAG 工作流」与「审查卡片」）、Command Center 快捷入口（`打开 Gitea Workflow`）以及全局/单项目配置页面，原生支持 English 与简体中文 (`zh-CN`) 双语切换。
@@ -42,21 +42,21 @@
 
 ## 标准版 Paseo 与修改版 Paseo 能力对照
 
-| 能力项                                                  | 标准版 Paseo (`>=0.17.3`)                                               | 修改版 Paseo（`custom-features`）                                 |
-| :------------------------------------------------------ | :---------------------------------------------------------------------- | :---------------------------------------------------------------- |
-| 内嵌 DAG 引擎、工作台面板、设置页面、`tea`/环境变量鉴权 | 原生支持                                                                | 原生支持                                                          |
-| 后台 Issue 轮询器唤醒                                   | 客户端连接（`gitea.poller.bootstrap`）或工作区/智能体生命周期 Hook 触发 | 同左（通过 RPC / 生命周期 Hook 捕获 `context.paseo`，无无头冷启） |
-| 未接入 `agent-harness` 时的模型选择                     | 探测宿主 `providers.listModels` 默认模型，或回落 `<provider>/default`   | 未接入时同左；接入 `agent-harness` 后启用四档矩阵路由             |
-| `agent-harness` 分阶段角色与切片路由                    | 优雅降级停用，回落静态插件配置                                          | 探测到 `paseo.plugins.invoke` 与 `agent-harness` 时自动激活       |
-| `team-collab` 成员名录与凭据同步                        | 读取本机 `tea` 与 `GITEA_TOKEN*`（及已有磁盘名录文件）                  | 通过 `paseo.plugins.invoke` 实时联动并保留 `tea` 回退             |
-| 跨插件远程步骤委托（`workflow.step.dispatch`）          | 不支持（内置步骤与 `gitea.*` 本地适配器原生执行）                       | 支持通过 `paseo.plugins.invoke` 委托外部插件步骤                  |
+| 能力项                                                 | 标准版 Paseo (`>=0.17.3`)                                               | 修改版 Paseo（`custom-features`）                                 |
+| :----------------------------------------------------- | :---------------------------------------------------------------------- | :---------------------------------------------------------------- |
+| 内嵌 DAG 引擎、工作台面板、设置页面、`gt`/环境变量鉴权 | 原生支持                                                                | 原生支持                                                          |
+| 后台 Issue 轮询器唤醒                                  | 客户端连接（`gitea.poller.bootstrap`）或工作区/智能体生命周期 Hook 触发 | 同左（通过 RPC / 生命周期 Hook 捕获 `context.paseo`，无无头冷启） |
+| 未接入 `agent-harness` 时的模型选择                    | 探测宿主 `providers.listModels` 默认模型，或回落 `<provider>/default`   | 未接入时同左；接入 `agent-harness` 后启用四档矩阵路由             |
+| `agent-harness` 分阶段角色与切片路由                   | 优雅降级停用，回落静态插件配置                                          | 探测到 `paseo.plugins.invoke` 与 `agent-harness` 时自动激活       |
+| `team-collab` 成员名录与凭据同步                       | 读取本机 `gt` 与 `GITEA_TOKEN*`（及已有磁盘名录文件）                   | 通过 `paseo.plugins.invoke` 实时联动并保留 `gt` 回退              |
+| 跨插件远程步骤委托（`workflow.step.dispatch`）         | 不支持（内置步骤与 `gitea.*` 本地适配器原生执行）                       | 支持通过 `paseo.plugins.invoke` 委托外部插件步骤                  |
 
 > **无客户端冷启动说明**：本插件严格使用 Paseo 官方公开插件 SDK（`context.paseo`），不建立独立后台 WebSocket 连接。后台轮询器会在任意 Paseo 客户端（App / Web / Desktop）加载插件时通过 `gitea.poller.bootstrap` 自动启动，或由服务端 `workspace.create.after` / `agent.create.after` / `gitea.*` RPC 触发唤醒；若 Daemon 重启后既无客户端连接也无任何工作区/智能体操作，轮询器不会在纯无头状态下自动启动。
 
 ## 前置条件与宿主机数据
 
 - **Paseo**：`>= 0.17.3`（已在 `paseo-plugin.json` 中声明）
-- **宿主机 CLI 工具**：`git`（必需，用于解析远端与配置 worktree 提交者身份）；`tea`（可选，用于自动发现 Gitea 登录态）；`ocr`（可选，用于在审查提示词中解析 `open-code-review-delegate` 规则）。
+- **宿主机 CLI 工具**：`git`（必需，用于解析远端与配置 worktree 提交者身份）；`gt`（可选，Gitea CLI，用于自动发现 Gitea 登录态；无系统 Keyring 的无头节点可用 `gt auth login --credential-store file`、`GITEA_TOKEN_<HOST>` 或 `team-collab`）；`ocr`（可选，用于在审查提示词中解析 `open-code-review-delegate` 规则）。
 - **宿主机数据目录**：`<PASEO_HOME>/plugins/gitea-workflow/`（`tasks.json`、`issue-index.json`）与 `<PASEO_HOME>/workflows/`（DAG 运行状态与产物）。
 - **运行时依赖**：零第三方 npm 运行时依赖。
 

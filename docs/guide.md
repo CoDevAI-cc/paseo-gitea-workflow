@@ -24,8 +24,8 @@ Open **Settings → Plugins → Gitea Workflow**.
 Gitea Workflow resolves tokens in strict host-bound order:
 
 1. **Team Collab Roster** (optional `team-collab` plugin via `paseo.plugins.invoke` or disk roster): matches `preferIssueAssignee` first when enabled, otherwise uses `giteaIdentityId` / project override.
-2. **Local `tea` CLI Logins**: matches Gitea host URL or `ssh_host` from `~/.config/tea/config.yml`.
-3. **Environment Variables**: `GITEA_TOKEN_<HOST>` (host-bound) or `GITEA_TOKEN` (only attached to known Gitea servers over HTTPS).
+2. **Local `gt` (Gitea CLI) Logins (with `tea/config.yml` fallback)**: matches Gitea host URL or `ssh_host` from `gitea-cli/hosts.yml` and retrieves tokens via `gt auth status` / `gt auth token` (headless hosts without a keyring can use `gt auth login --credential-store file` or `GITEA_TOKEN_<HOST>`). When `gt` is absent or does not cover a host, falls back read-only to local `tea/config.yml` without spawning `tea`.
+3. **Environment Variables**: `GITEA_TOKEN_<HOST>` (host-bound), `GITEA_TOKEN` paired with a matching HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST`, or bare `GITEA_TOKEN` (only attached to known Gitea servers over HTTPS).
 
 > Plaintext `http://` endpoints and unbound hosts never receive tokens.
 

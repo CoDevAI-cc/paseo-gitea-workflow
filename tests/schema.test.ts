@@ -77,11 +77,57 @@ describe("Gitea Workflow Schemas and RPCs", () => {
       token: "secret-token",
       repoOwner: "team",
       repoName: "my-app",
-      authSource: "tea",
+      authSource: "gt",
     });
 
-    expect(resolved.authSource).toBe("tea");
+    expect(resolved.authSource).toBe("gt");
     expect(resolved.baseUrl).toBe("https://gitea.internal:8443");
+    expect(
+      ResolvedProjectGiteaSchema.parse({
+        projectId: "proj-1",
+        projectPath: "/workspace/my-app",
+        projectName: "my-app",
+        host: "gitea.internal",
+        baseUrl: "https://gitea.internal:8443",
+        token: "secret-token",
+        repoOwner: "team",
+        repoName: "my-app",
+        authSource: "tea",
+      }).authSource,
+    ).toBe("tea");
+    expect(
+      GiteaIdentitySummarySchema.parse({
+        id: "tea:ops",
+        source: "tea",
+        name: "Ops",
+        email: "ops@example.com",
+        hasToken: true,
+        hasSshKey: false,
+      }).source,
+    ).toBe("tea");
+    expect(() =>
+      ResolvedProjectGiteaSchema.parse({
+        projectId: "proj-1",
+        projectPath: "/workspace/my-app",
+        projectName: "my-app",
+        host: "gitea.internal",
+        baseUrl: "https://gitea.internal:8443",
+        token: "secret-token",
+        repoOwner: "team",
+        repoName: "my-app",
+        authSource: "legacy-cli",
+      }),
+    ).toThrow();
+    expect(() =>
+      GiteaIdentitySummarySchema.parse({
+        id: "ops",
+        source: "legacy-cli",
+        name: "Ops",
+        email: "ops@example.com",
+        hasToken: true,
+        hasSshKey: false,
+      }),
+    ).toThrow();
   });
 
   it("validates plugin settings with defaults without requiring static git urls", () => {
@@ -134,14 +180,14 @@ describe("Gitea Workflow Schemas and RPCs", () => {
       projects: {
         "proj-1": {
           enabled: true,
-          giteaIdentityOverride: "tea:ops",
+          giteaIdentityOverride: "gt:ops@git.example.com",
           preferIssueAssigneeOverride: false,
         },
       },
     });
     expect(hostSettings.giteaIdentityId).toBe("jerry");
     expect(hostSettings.preferIssueAssignee).toBe(true);
-    expect(hostSettings.projects["proj-1"].giteaIdentityOverride).toBe("tea:ops");
+    expect(hostSettings.projects["proj-1"].giteaIdentityOverride).toBe("gt:ops@git.example.com");
     expect(hostSettings.projects["proj-1"].preferIssueAssigneeOverride).toBe(false);
 
     const indexEntry = IssueRunIndexEntrySchema.parse({
@@ -285,7 +331,7 @@ describe("Trigger Mode and Label Schemas", () => {
       repoOwner: "org",
       repoName: "app",
       connectionStatus: "connected",
-      authSource: "tea",
+      authSource: "gt",
       authorized: true,
       readyLabel: "agent-ready",
       agentTeam: {

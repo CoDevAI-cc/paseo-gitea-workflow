@@ -75,7 +75,7 @@ export async function resolveGiteaAdapterTarget(
 
 export interface RunIdentityMetadata {
   identityId?: string;
-  identitySource?: "team-collab" | "tea" | "env";
+  identitySource?: "team-collab" | "gt" | "tea" | "env";
   authorName?: string;
   authorEmail?: string;
   giteaUsername?: string;
@@ -95,9 +95,14 @@ export function resolveRunIdentityMetadata(
     (typeof input.identityId === "string" && input.identityId.trim()) ||
     undefined;
 
-  let identitySource: "team-collab" | "tea" | "env" | undefined;
+  let identitySource: "team-collab" | "gt" | "tea" | "env" | undefined;
   const candidateSource = entry?.identitySource ?? input.identitySource;
-  if (candidateSource === "team-collab" || candidateSource === "tea" || candidateSource === "env") {
+  if (
+    candidateSource === "team-collab" ||
+    candidateSource === "gt" ||
+    candidateSource === "tea" ||
+    candidateSource === "env"
+  ) {
     identitySource = candidateSource;
   }
 

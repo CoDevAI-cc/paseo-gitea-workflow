@@ -233,11 +233,11 @@
       "tokenAndSsh": "Token + SSH",
       "tokenReady": "Token 就绪",
       "sshOnly": "仅 SSH (缺 API Token)",
-      "autoMatch": "自动匹配 (优先 Team Collab / tea 默认)",
+      "autoMatch": "自动匹配 (优先 Team Collab / gt 默认)",
       "inheritIdentity": "继承全局默认身份",
       "currentSelected": "当前已选 ({{value}})",
       "rosterConnected": "Team Collab 已连接 · 共 {{count}} 个可选 Gitea 身份",
-      "rosterTea": "本机探测到 {{count}} 个 tea 登录身份",
+      "rosterGt": "本机探测到 {{count}} 个 gt 登录身份",
       "syncFailed": "同步本机账号失败"
     },
     "diagnostics": {
@@ -280,7 +280,7 @@
       "baseBranchLabel": "全局默认基准分支 (Base Branch)",
       "baseBranchHint": "未配置项目级分支时回落使用，如 main、develop。留空则自动探测远端 HEAD",
       "identityLabel": "默认 Gitea 执行身份",
-      "identityHint": "用于拉取 Issue、写入 Worktree Git 提交作者、推送分支及创建 PR；凭据统一复用 Team Collab 名录与本机 tea 登录项",
+      "identityHint": "用于拉取 Issue、写入 Worktree Git 提交作者、推送分支及创建 PR；凭据统一复用 Team Collab 名录与本机 gt 登录项",
       "preferAssigneeLabel": "优先匹配 Issue 指派人 (Assignee)",
       "preferAssigneeHint": "开启后，若 Issue 指派人匹配本机已启用且具备有效 Token 的成员身份，自动以该成员身份认领、提交与提 PR；未指派或未匹配时回退至默认身份",
       "syncLabel": "成员名录同步",

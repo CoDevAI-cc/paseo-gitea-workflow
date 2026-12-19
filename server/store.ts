@@ -21,10 +21,25 @@ export class IssueRunIndexStore {
       const content = await readFile(this.storageFilePath, "utf8");
       await chmod(this.storageFilePath, 0o600).catch(() => {});
       const parsed: unknown = JSON.parse(content);
-      const validation = IssueRunIndexEntrySchema.array().safeParse(parsed);
-      if (validation.success) {
-        for (const entry of validation.data) {
-          this.memoryCache.set(entry.id, entry);
+      const allowedIdentitySources = new Set(["team-collab", "gt", "tea", "env"]);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (!item || typeof item !== "object" || Array.isArray(item)) {
+            continue;
+          }
+          const raw = item as Record<string, unknown>;
+          const candidate: Record<string, unknown> = { ...raw };
+          if (
+            candidate.identitySource !== undefined &&
+            (typeof candidate.identitySource !== "string" ||
+              !allowedIdentitySources.has(candidate.identitySource))
+          ) {
+            delete candidate.identitySource;
+          }
+          const validation = IssueRunIndexEntrySchema.safeParse(candidate);
+          if (validation.success) {
+            this.memoryCache.set(validation.data.id, validation.data);
+          }
         }
       }
     } catch (error) {
@@ -87,7 +102,7 @@ export class IssueRunIndexStore {
     baseUrl?: string;
     token?: string;
     identityId?: string;
-    identitySource?: "team-collab" | "tea" | "env";
+    identitySource?: "team-collab" | "gt" | "tea" | "env";
     authorName?: string;
     authorEmail?: string;
     giteaUsername?: string;
@@ -184,9 +199,10 @@ export class IssueRunIndexStore {
           input.repoName,
           input.issueNumber,
         );
-        let identitySource: "team-collab" | "tea" | "env" | undefined;
+        let identitySource: "team-collab" | "gt" | "tea" | "env" | undefined;
         if (
           input.identitySource === "team-collab" ||
+          input.identitySource === "gt" ||
           input.identitySource === "tea" ||
           input.identitySource === "env"
         ) {

@@ -5,42 +5,34 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import type { ActiveGiteaIdentity, GiteaIdentitySummary } from "../shared/types.js";
+import {
+  CONTROL_CHAR_REGEX,
+  GtAuthClient,
+  normalizeAndValidateSshKeyPath,
+  parseGiteaEndpoint,
+  SHELL_INJECTION_CHARS,
+  type GtAccountEntry,
+  type ParsedGiteaEndpoint,
+  type RunGtFn,
+} from "./gt-auth.js";
+import {
+  getDefaultTeaConfigPaths,
+  readLocalTeaLogins,
+  type ParsedTeaConfigLogin,
+} from "./tea-fallback.js";
 import type { GiteaIssueAssigneeDto } from "./gitea-client.js";
 import { tryInvokePluginRpc } from "./host-capabilities.js";
 
 const execFileAsync = promisify(execFile);
 
-export const SHELL_INJECTION_CHARS = /[\x00-\x1f\x7f`$;&|><\n\r]/;
-export const CONTROL_CHAR_REGEX = /[\x00-\x1f\x7f]/;
+export {
+  CONTROL_CHAR_REGEX,
+  normalizeAndValidateSshKeyPath,
+  parseGiteaEndpoint,
+  SHELL_INJECTION_CHARS,
+  type ParsedGiteaEndpoint,
+};
 export const MEMBER_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
-
-export interface ParsedGiteaEndpoint {
-  origin: string;
-  baseUrl: string;
-  hostname: string;
-  host: string;
-}
-
-export function parseGiteaEndpoint(rawUrl: string | null | undefined): ParsedGiteaEndpoint | null {
-  if (!rawUrl || !rawUrl.trim() || CONTROL_CHAR_REGEX.test(rawUrl)) {
-    return null;
-  }
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.hostname) {
-      return null;
-    }
-    const cleanPath = parsed.pathname.replace(/\/+$/, "");
-    return {
-      origin: parsed.origin,
-      baseUrl: `${parsed.origin}${cleanPath}`,
-      hostname: parsed.hostname.toLowerCase(),
-      host: parsed.host.toLowerCase(),
-    };
-  } catch {
-    return null;
-  }
-}
 
 export function maskSecret(val: string | null | undefined): string | null {
   if (typeof val !== "string") {
@@ -80,23 +72,6 @@ export function shellQuoteSingle(value: string): string {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-export function normalizeAndValidateSshKeyPath(
-  rawPath: string | null | undefined,
-  homeDir: string = os.homedir(),
-): string | null {
-  if (typeof rawPath !== "string") {
-    return null;
-  }
-  const trimmed = rawPath.trim();
-  if (!trimmed || trimmed === "~" || SHELL_INJECTION_CHARS.test(trimmed)) {
-    return null;
-  }
-  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-    return path.join(homeDir, trimmed.slice(2));
-  }
-  return trimmed;
-}
-
 export function buildSshCommand(
   sshKeyPath: string | null | undefined,
   homeDir: string = os.homedir(),
@@ -106,187 +81,6 @@ export function buildSshCommand(
     return null;
   }
   return `ssh -i ${shellQuoteSingle(normalized)} -o IdentitiesOnly=yes`;
-}
-
-export interface ParsedTeaConfigLogin {
-  loginName: string;
-  giteaUrl: string | null;
-  giteaHostname: string | null;
-  giteaUsername: string | null;
-  sshHost: string | null;
-  token: string;
-  sshKeyPath: string | null;
-  isDefault: boolean;
-}
-
-function stripYamlScalar(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return "";
-  }
-  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (typeof parsed === "string") {
-        return parsed.trim();
-      }
-    } catch {
-      // Fall back to simple quote slicing
-    }
-    return trimmed.slice(1, -1).trim();
-  }
-  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
-    return trimmed.slice(1, -1).replaceAll("''", "'").trim();
-  }
-  return trimmed.replace(/\s+#.*$/, "").trim();
-}
-
-export function parseTeaConfigYaml(
-  yamlContent: string,
-  options?: {
-    homeDir?: string;
-    checkSshKeyExists?: (candidatePath: string) => boolean;
-  },
-): ParsedTeaConfigLogin[] {
-  const homeDir = options?.homeDir ?? os.homedir();
-  const lines = yamlContent.split(/\r?\n/);
-
-  interface RawLoginItem {
-    name?: string;
-    url?: string;
-    token?: string;
-    default?: string;
-    user?: string;
-    ssh_host?: string;
-    ssh_key?: string;
-  }
-
-  const rawItems: RawLoginItem[] = [];
-  let current: RawLoginItem | null = null;
-  let inLogins = false;
-
-  const applyKeyVal = (target: RawLoginItem, text: string) => {
-    const match = text.match(/^([a-zA-Z0-9_-]+)\s*:\s*(.*)$/);
-    if (!match) {
-      return;
-    }
-    const key = match[1].toLowerCase();
-    const val = stripYamlScalar(match[2]);
-    if (
-      key === "name" ||
-      key === "url" ||
-      key === "token" ||
-      key === "default" ||
-      key === "user" ||
-      key === "ssh_host" ||
-      key === "ssh_key"
-    ) {
-      target[key] = val;
-    }
-  };
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#")) {
-      continue;
-    }
-
-    if (/^logins\s*:/.test(trimmed) && !line.startsWith(" ") && !line.startsWith("\t")) {
-      inLogins = true;
-      current = null;
-      continue;
-    }
-
-    if (!inLogins) {
-      continue;
-    }
-
-    if (
-      /^[a-zA-Z0-9_-]+\s*:/.test(line) &&
-      !line.startsWith(" ") &&
-      !line.startsWith("\t") &&
-      !line.startsWith("-")
-    ) {
-      inLogins = false;
-      current = null;
-      break;
-    }
-
-    if (trimmed === "-" || trimmed.startsWith("- ")) {
-      current = {};
-      rawItems.push(current);
-      if (trimmed.startsWith("- ")) {
-        const rest = trimmed.slice(2).trim();
-        if (rest) {
-          applyKeyVal(current, rest);
-        }
-      }
-      continue;
-    }
-
-    if (current) {
-      applyKeyVal(current, trimmed);
-    }
-  }
-
-  const results: ParsedTeaConfigLogin[] = [];
-  for (const raw of rawItems) {
-    const parsedEndpoint = parseGiteaEndpoint(raw.url);
-    const name = raw.name?.trim() || "";
-    const user = raw.user?.trim() || "";
-    const loginName = name || user || parsedEndpoint?.hostname || "";
-    if (!loginName) {
-      continue;
-    }
-    const giteaUsername = user || null;
-    const rawToken = raw.token?.trim() || "";
-    const token = rawToken && !CONTROL_CHAR_REGEX.test(rawToken) ? rawToken : "";
-    const normalizedSsh = normalizeAndValidateSshKeyPath(raw.ssh_key, homeDir);
-    let sshKeyPath: string | null = null;
-    if (normalizedSsh) {
-      if (options?.checkSshKeyExists) {
-        sshKeyPath = options.checkSshKeyExists(normalizedSsh) ? normalizedSsh : null;
-      } else {
-        try {
-          if (fs.existsSync(normalizedSsh) && fs.statSync(normalizedSsh).isFile()) {
-            sshKeyPath = normalizedSsh;
-          }
-        } catch {
-          sshKeyPath = null;
-        }
-      }
-    }
-    const sshHost = raw.ssh_host?.trim() || null;
-    const isDefault = (raw.default?.trim().toLowerCase() ?? "") === "true";
-
-    results.push({
-      loginName,
-      giteaUrl: parsedEndpoint?.baseUrl ?? null,
-      giteaHostname: parsedEndpoint?.hostname ?? null,
-      giteaUsername,
-      sshHost,
-      token,
-      sshKeyPath,
-      isDefault,
-    });
-  }
-
-  return results;
-}
-
-export function getDefaultTeaConfigPaths(
-  env: NodeJS.ProcessEnv = process.env,
-  homeDir: string = os.homedir(),
-): string[] {
-  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim();
-  const appData = env.APPDATA?.trim();
-  const candidates = [
-    path.join(homeDir, "Library", "Application Support", "tea", "config.yml"),
-    ...(xdgConfigHome ? [path.join(xdgConfigHome, "tea", "config.yml")] : []),
-    path.join(homeDir, ".config", "tea", "config.yml"),
-    ...(appData ? [path.join(appData, "tea", "config.yml")] : []),
-  ];
-  return [...new Set(candidates.map((p) => path.resolve(p)))];
 }
 
 export interface GiteaUserProfile {
@@ -355,7 +149,7 @@ export async function defaultFetchGiteaUserProfile(params: {
 
 export interface ResolvedGiteaIdentityRecord {
   id: string;
-  source: "team-collab" | "tea";
+  source: "team-collab" | "gt" | "tea";
   name: string;
   email: string;
   giteaUsername: string | null;
@@ -364,6 +158,8 @@ export interface ResolvedGiteaIdentityRecord {
   token: string;
   sshKeyPath: string | null;
   isDefault: boolean;
+  /** Internal legacy lookup aliases (e.g. "tea:<loginName>"); omitted from public DTOs. */
+  legacyAliases?: string[];
 }
 
 export interface TeamCollabOwnerMetadata {
@@ -477,7 +273,11 @@ export type ResolveIdentityForHostResult =
 export interface GiteaIdentityBridgeOptions {
   paseoHome?: string;
   teamCollabDataDir?: string;
+  gtConfigDirs?: readonly string[];
   teaConfigPaths?: readonly string[];
+  runGt?: RunGtFn;
+  gtAuth?: GtAuthClient;
+  env?: Record<string, string | undefined>;
   homeDir?: string;
   fetchUserProfile?: FetchGiteaUserProfileFn | null;
   execGit?: ExecGitFn;
@@ -531,32 +331,49 @@ export function toActiveGiteaIdentity(identity: ResolvedGiteaIdentityRecord): Ac
   };
 }
 
+const NO_PASEO_KEY = Symbol("no-paseo");
+
+export interface LoadIdentitiesResult {
+  identities: ResolvedGiteaIdentityRecord[];
+  teamCollabAvailable: boolean;
+  teamCollabMembersCount: number;
+}
+
 export class GiteaIdentityBridge {
   private readonly homeDir: string;
   private readonly teamCollabDataDir: string;
   private readonly teaConfigPaths: readonly string[];
+  private readonly checkSshKeyExists?: (candidatePath: string) => boolean;
+  private readonly gtAuth: GtAuthClient;
   private readonly fetchUserProfile: FetchGiteaUserProfileFn | null;
   private readonly execGit: ExecGitFn;
-  private readonly checkSshKeyExists?: (candidatePath: string) => boolean;
   private readonly profileCache = new Map<string, GiteaUserProfile>();
+  private readonly inflightLoadPromises = new Map<unknown, Promise<LoadIdentitiesResult>>();
 
   constructor(options: GiteaIdentityBridgeOptions = {}) {
     this.homeDir = options.homeDir ?? os.homedir();
+    const env = options.env ?? process.env;
     const paseoHome =
-      options.paseoHome?.trim() ||
-      process.env.PASEO_HOME?.trim() ||
-      path.join(this.homeDir, ".paseo");
+      options.paseoHome?.trim() || env.PASEO_HOME?.trim() || path.join(this.homeDir, ".paseo");
     this.teamCollabDataDir = options.teamCollabDataDir
       ? path.resolve(options.teamCollabDataDir)
       : path.join(paseoHome, "plugin-data", "team-collab");
-    this.teaConfigPaths =
-      options.teaConfigPaths ?? getDefaultTeaConfigPaths(process.env, this.homeDir);
+    this.teaConfigPaths = options.teaConfigPaths ?? getDefaultTeaConfigPaths(env, this.homeDir);
+    this.checkSshKeyExists = options.checkSshKeyExists;
+    this.gtAuth =
+      options.gtAuth ??
+      new GtAuthClient({
+        runGt: options.runGt,
+        configDirs: options.gtConfigDirs,
+        env,
+        homeDir: this.homeDir,
+        checkSshKeyExists: options.checkSshKeyExists,
+      });
     this.fetchUserProfile =
       options.fetchUserProfile === undefined
         ? defaultFetchGiteaUserProfile
         : options.fetchUserProfile;
     this.execGit = options.execGit ?? defaultExecGit;
-    this.checkSshKeyExists = options.checkSshKeyExists;
   }
 
   toIdentitySummary(rec: ResolvedGiteaIdentityRecord): GiteaIdentitySummary {
@@ -577,46 +394,10 @@ export class GiteaIdentityBridge {
     };
   }
 
-  private readTeaLogins(): ParsedTeaConfigLogin[] {
-    const seenFiles = new Set<string>();
-    const seenLogins = new Set<string>();
-    const results: ParsedTeaConfigLogin[] = [];
-
-    for (const candidatePath of this.teaConfigPaths) {
-      let realCandidate = path.resolve(candidatePath);
-      try {
-        if (!fs.existsSync(candidatePath) || !fs.statSync(candidatePath).isFile()) {
-          continue;
-        }
-        realCandidate = fs.realpathSync(candidatePath);
-      } catch {
-        continue;
-      }
-      if (seenFiles.has(realCandidate)) {
-        continue;
-      }
-      seenFiles.add(realCandidate);
-
-      try {
-        const content = fs.readFileSync(realCandidate, "utf8");
-        const parsed = parseTeaConfigYaml(content, {
-          homeDir: this.homeDir,
-          checkSshKeyExists: this.checkSshKeyExists,
-        });
-        for (const login of parsed) {
-          const key = login.loginName.toLowerCase();
-          if (seenLogins.has(key)) {
-            continue;
-          }
-          seenLogins.add(key);
-          results.push(login);
-        }
-      } catch {
-        // Ignore unreadable config file
-      }
-    }
-
-    return results;
+  private async loadGtAccounts(budgetDeadlineMs?: number): Promise<GtAccountEntry[]> {
+    return this.gtAuth.listAccounts(
+      budgetDeadlineMs !== undefined ? { budgetDeadlineMs } : undefined,
+    );
   }
 
   private async invokeTeamCollabStatus(
@@ -698,11 +479,66 @@ export class GiteaIdentityBridge {
     return { fileExists, members, removedIds, secrets };
   }
 
-  async loadIdentities(paseo?: unknown): Promise<{
-    identities: ResolvedGiteaIdentityRecord[];
-    teamCollabAvailable: boolean;
-    teamCollabMembersCount: number;
-  }> {
+  private static recordLegacyAlias(target: ResolvedGiteaIdentityRecord, alias: string): void {
+    const clean = alias.trim();
+    if (!clean) {
+      return;
+    }
+    if (!target.legacyAliases) {
+      target.legacyAliases = [clean];
+      return;
+    }
+    const lower = clean.toLowerCase();
+    if (!target.legacyAliases.some((item) => item.toLowerCase() === lower)) {
+      target.legacyAliases.push(clean);
+    }
+  }
+
+  private async resolveExternalProfile(
+    baseUrl: string,
+    token: string,
+    loginName: string,
+  ): Promise<GiteaUserProfile | null> {
+    if (!this.fetchUserProfile || !baseUrl || !token) {
+      return null;
+    }
+    const normalizedBaseUrl = baseUrl.replace(/\/+$/, "");
+    const sha256Prefix = createHash("sha256").update(token).digest("hex").slice(0, 12);
+    const cacheKey = `${normalizedBaseUrl}::${loginName}::${sha256Prefix}`;
+    const cached = this.profileCache.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+    const profile = await withTimeout(
+      this.fetchUserProfile({
+        baseUrl,
+        token,
+        loginName,
+      }).catch(() => null),
+      2000,
+      null,
+    );
+    if (profile) {
+      this.profileCache.set(cacheKey, profile);
+    }
+    return profile;
+  }
+
+  loadIdentities(paseo?: unknown): Promise<LoadIdentitiesResult> {
+    const key = paseo ?? NO_PASEO_KEY;
+    const inflight = this.inflightLoadPromises.get(key);
+    if (inflight) {
+      return inflight;
+    }
+    const promise = this.loadIdentitiesOnce(paseo).finally(() => {
+      this.inflightLoadPromises.delete(key);
+    });
+    this.inflightLoadPromises.set(key, promise);
+    return promise;
+  }
+
+  private async loadIdentitiesOnce(paseo?: unknown): Promise<LoadIdentitiesResult> {
+    const budgetDeadlineMs = Date.now() + this.gtAuth.getTotalBudgetMs();
     const { invokedOk, rpcMembers } = await this.invokeTeamCollabStatus(paseo);
     const { fileExists, members: fileMembers, removedIds, secrets } = this.readTeamCollabFiles();
 
@@ -783,7 +619,115 @@ export class GiteaIdentityBridge {
       teamCollabMembersCount += 1;
     }
 
-    const teaLogins = this.readTeaLogins();
+    const gtAccounts = await this.loadGtAccounts(budgetDeadlineMs);
+    const standaloneGtAccounts: GtAccountEntry[] = [];
+
+    for (const account of gtAccounts) {
+      const accountUserLower = account.user.trim().toLowerCase();
+      const accountEndpoint = parseGiteaEndpoint(account.hostUrl);
+
+      const matchedTeamMember = identities.find((existing) => {
+        if (existing.source !== "team-collab") {
+          return false;
+        }
+        const existingEndpoint = parseGiteaEndpoint(existing.giteaUrl);
+        const hostsConflict = Boolean(
+          existingEndpoint &&
+          accountEndpoint &&
+          existingEndpoint.hostname !== accountEndpoint.hostname,
+        );
+        if (hostsConflict) {
+          return false;
+        }
+        const existingUserLower = existing.giteaUsername?.trim().toLowerCase() || "";
+        if (
+          existing.id.toLowerCase() === accountUserLower &&
+          (!existingUserLower || existingUserLower === accountUserLower)
+        ) {
+          return true;
+        }
+        if (existingUserLower && existingUserLower === accountUserLower) {
+          return true;
+        }
+        return false;
+      });
+
+      if (matchedTeamMember) {
+        if (!matchedTeamMember.giteaUrl && account.hostUrl) {
+          matchedTeamMember.giteaUrl = account.hostUrl;
+        }
+        if (!matchedTeamMember.sshHost && account.sshHost) {
+          matchedTeamMember.sshHost = account.sshHost;
+        }
+        if (!matchedTeamMember.giteaUsername && account.user) {
+          matchedTeamMember.giteaUsername = account.user;
+        }
+        continue;
+      }
+
+      standaloneGtAccounts.push(account);
+    }
+
+    const standaloneRecords = await Promise.all(
+      standaloneGtAccounts.map(async (account): Promise<ResolvedGiteaIdentityRecord> => {
+        const isHttps = Boolean(parseGiteaEndpoint(account.hostUrl)?.origin.startsWith("https://"));
+        const token =
+          account.canFetchToken && isHttps
+            ? await this.gtAuth.fetchToken(account.hostUrl, account.user, {
+                configDir: account.configDir ?? undefined,
+                budgetDeadlineMs,
+              })
+            : "";
+
+        const profile = await this.resolveExternalProfile(account.hostUrl, token, account.user);
+
+        const apiLogin =
+          typeof profile?.login === "string" && !CONTROL_CHAR_REGEX.test(profile.login)
+            ? profile.login.trim() || null
+            : null;
+        const apiFullName =
+          typeof profile?.full_name === "string" && !CONTROL_CHAR_REGEX.test(profile.full_name)
+            ? profile.full_name.trim() || null
+            : null;
+        const apiEmail =
+          typeof profile?.email === "string" &&
+          !CONTROL_CHAR_REGEX.test(profile.email) &&
+          profile.email.trim().includes("@") &&
+          !/\s/.test(profile.email.trim())
+            ? profile.email.trim()
+            : null;
+
+        const effectiveUsername = account.user || apiLogin || account.id;
+        const rawName = apiFullName || effectiveUsername;
+        const name = CONTROL_CHAR_REGEX.test(rawName) ? account.user : rawName;
+        const hostPart = account.hostname || "gitea.local";
+        const cleanLocalPart =
+          (effectiveUsername || account.user).replace(/[^a-zA-Z0-9._+-]/g, "") || "user";
+        const email = apiEmail || `${cleanLocalPart}@${hostPart}`;
+
+        return {
+          id: account.id,
+          source: "gt",
+          name,
+          email,
+          giteaUsername: effectiveUsername,
+          giteaUrl: account.hostUrl,
+          sshHost: account.sshHost,
+          token,
+          sshKeyPath: account.sshKeyPath,
+          isDefault: account.isDefault,
+        };
+      }),
+    );
+
+    identities.push(...standaloneRecords);
+
+    // Progressive file-only fallback to local tea/config.yml when gt/team-collab lacks coverage
+    const teaLogins = readLocalTeaLogins({
+      teaConfigPaths: this.teaConfigPaths,
+      homeDir: this.homeDir,
+      checkSshKeyExists: this.checkSshKeyExists,
+    });
     const standaloneTeaLogins: ParsedTeaConfigLogin[] = [];
 
     for (const login of teaLogins) {
@@ -791,6 +735,7 @@ export class GiteaIdentityBridge {
       const teaUserLower = login.giteaUsername?.trim().toLowerCase() || "";
       const loginUserLower = teaUserLower || loginLower;
       const loginEndpoint = parseGiteaEndpoint(login.giteaUrl);
+      const teaAlias = `tea:${login.loginName}`;
 
       const matchedTeamMember = identities.find((existing) => {
         if (existing.source !== "team-collab") {
@@ -826,37 +771,53 @@ export class GiteaIdentityBridge {
         if (!matchedTeamMember.giteaUsername && login.giteaUsername) {
           matchedTeamMember.giteaUsername = login.giteaUsername;
         }
+        GiteaIdentityBridge.recordLegacyAlias(matchedTeamMember, teaAlias);
+        continue;
+      }
+
+      const matchedGtAccount = identities.find((existing) => {
+        if (existing.source !== "gt") {
+          return false;
+        }
+        const existingEndpoint = parseGiteaEndpoint(existing.giteaUrl);
+        const hostMatches = Boolean(
+          (existingEndpoint &&
+            loginEndpoint &&
+            existingEndpoint.hostname === loginEndpoint.hostname) ||
+          (existing.sshHost &&
+            login.sshHost &&
+            existing.sshHost.split(":")[0].toLowerCase() ===
+              login.sshHost.split(":")[0].toLowerCase()),
+        );
+        if (!hostMatches) {
+          return false;
+        }
+        const existingUserLower = existing.giteaUsername?.trim().toLowerCase() || "";
+        return Boolean(
+          existingUserLower &&
+          (existingUserLower === loginUserLower || existingUserLower === loginLower),
+        );
+      });
+
+      if (matchedGtAccount) {
+        if (!matchedGtAccount.sshHost && login.sshHost) {
+          matchedGtAccount.sshHost = login.sshHost;
+        }
+        GiteaIdentityBridge.recordLegacyAlias(matchedGtAccount, teaAlias);
         continue;
       }
 
       standaloneTeaLogins.push(login);
     }
 
-    const standaloneRecords = await Promise.all(
+    const standaloneTeaRecords = await Promise.all(
       standaloneTeaLogins.map(async (login): Promise<ResolvedGiteaIdentityRecord> => {
-        let profile: GiteaUserProfile | null = null;
-        if (this.fetchUserProfile && login.giteaUrl && login.token) {
-          const normalizedBaseUrl = login.giteaUrl.replace(/\/+$/, "");
-          const sha256Prefix = createHash("sha256").update(login.token).digest("hex").slice(0, 12);
-          const cacheKey = `${normalizedBaseUrl}::${login.loginName}::${sha256Prefix}`;
-          const cached = this.profileCache.get(cacheKey);
-          if (cached) {
-            profile = cached;
-          } else {
-            profile = await withTimeout(
-              this.fetchUserProfile({
-                baseUrl: login.giteaUrl,
-                token: login.token,
-                loginName: login.loginName,
-              }).catch(() => null),
-              2000,
-              null,
-            );
-            if (profile) {
-              this.profileCache.set(cacheKey, profile);
-            }
-          }
-        }
+        const isHttps = Boolean(parseGiteaEndpoint(login.giteaUrl)?.origin.startsWith("https://"));
+        const safeToken = isHttps ? login.token : "";
+        const profile =
+          login.giteaUrl && safeToken
+            ? await this.resolveExternalProfile(login.giteaUrl, safeToken, login.loginName)
+            : null;
 
         const apiLogin =
           typeof profile?.login === "string" && !CONTROL_CHAR_REGEX.test(profile.login)
@@ -890,14 +851,14 @@ export class GiteaIdentityBridge {
           giteaUsername: effectiveUsername,
           giteaUrl: login.giteaUrl,
           sshHost: login.sshHost,
-          token: login.token,
+          token: safeToken,
           sshKeyPath: login.sshKeyPath,
           isDefault: login.isDefault,
         };
       }),
     );
 
-    identities.push(...standaloneRecords);
+    identities.push(...standaloneTeaRecords);
 
     let hasDefault = false;
     for (const item of identities) {
@@ -1003,16 +964,71 @@ export class GiteaIdentityBridge {
       const stripped = rawPreferred.startsWith("@") ? rawPreferred.slice(1).trim() : rawPreferred;
       const lowerStripped = stripped.toLowerCase();
 
-      const found = identities.find((item) => {
+      let found = identities.find((item) => {
         const idLower = item.id.toLowerCase();
-        if (idLower === lowerStripped || idLower === `tea:${lowerStripped}`) {
+        if (idLower === lowerStripped) {
           return true;
+        }
+        if (item.legacyAliases?.some((alias) => alias.toLowerCase() === lowerStripped)) {
+          return true;
+        }
+        if (item.source === "gt" && idLower.startsWith("gt:")) {
+          return idLower.slice(3) === lowerStripped;
         }
         if (item.source === "tea" && idLower.startsWith("tea:")) {
           return idLower.slice(4) === lowerStripped;
         }
         return false;
       });
+
+      if (!found && lowerStripped.startsWith("tea:")) {
+        const bareName = lowerStripped.slice(4).trim();
+        if (bareName) {
+          const legacyCandidates = identities.filter((item) => {
+            if (item.source !== "team-collab" && item.source !== "gt") {
+              return false;
+            }
+            const idLower = item.id.toLowerCase();
+            const userLower = item.giteaUsername?.trim().toLowerCase() || "";
+            const idUserLower =
+              item.source === "gt" ? idLower.replace(/^gt:/i, "").replace(/@.*$/, "") : idLower;
+            return idLower === bareName || userLower === bareName || idUserLower === bareName;
+          });
+          if (legacyCandidates.length === 1) {
+            found = legacyCandidates[0];
+          } else if (legacyCandidates.length > 1) {
+            const hostMatches = legacyCandidates.filter((item) =>
+              this.identityMatchesHost(item, effectiveHost, locationPort),
+            );
+            const preferredPool = hostMatches.length > 0 ? hostMatches : legacyCandidates;
+            found =
+              preferredPool.find((item) => item.source === "team-collab") ??
+              preferredPool.find((item) => item.source === "gt");
+          }
+        }
+      }
+
+      if (!found && !lowerStripped.includes("@") && !lowerStripped.startsWith("tea:")) {
+        const bareUser = lowerStripped.startsWith("gt:") ? lowerStripped.slice(3) : lowerStripped;
+        const userCandidates = identities.filter((item) => {
+          if (item.source !== "gt") {
+            return false;
+          }
+          const userLower = item.giteaUsername?.trim().toLowerCase() || "";
+          const idUserLower = item.id.replace(/^gt:/i, "").replace(/@.*$/, "").toLowerCase();
+          return userLower === bareUser || idUserLower === bareUser;
+        });
+        if (userCandidates.length === 1) {
+          found = userCandidates[0];
+        } else if (userCandidates.length > 1) {
+          const hostMatches = userCandidates.filter((item) =>
+            this.identityMatchesHost(item, effectiveHost, locationPort),
+          );
+          if (hostMatches.length === 1) {
+            found = hostMatches[0];
+          }
+        }
+      }
 
       if (!found) {
         return {
@@ -1063,6 +1079,16 @@ export class GiteaIdentityBridge {
       return { kind: "matched", identity: teamCollabAny };
     }
 
+    const gtDefault = matchingWithToken.find((item) => item.source === "gt" && item.isDefault);
+    if (gtDefault) {
+      return { kind: "matched", identity: gtDefault };
+    }
+
+    const gtAny = matchingWithToken.find((item) => item.source === "gt");
+    if (gtAny) {
+      return { kind: "matched", identity: gtAny };
+    }
+
     const teaDefault = matchingWithToken.find((item) => item.source === "tea" && item.isDefault);
     if (teaDefault) {
       return { kind: "matched", identity: teaDefault };
@@ -1110,9 +1136,10 @@ export class GiteaIdentityBridge {
       return null;
     }
 
-    // Prioritize team-collab over standalone tea when matching assignees
+    // Prioritize team-collab > gt > tea when matching assignees
     const orderedCompatible = [
       ...compatible.filter((item) => item.source === "team-collab"),
+      ...compatible.filter((item) => item.source === "gt"),
       ...compatible.filter((item) => item.source === "tea"),
     ];
 
@@ -1128,7 +1155,10 @@ export class GiteaIdentityBridge {
       }
 
       const matched = orderedCompatible.find((identity) => {
-        const idStripped = identity.id.replace(/^tea:/i, "").toLowerCase();
+        const idStripped = identity.id
+          .replace(/^(?:gt|tea):/i, "")
+          .replace(/@.*$/, "")
+          .toLowerCase();
         const giteaUserLower = identity.giteaUsername?.trim().toLowerCase() || "";
         const identityEmailLower = identity.email?.trim().toLowerCase() || "";
 

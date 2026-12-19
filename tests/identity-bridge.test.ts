@@ -16,20 +16,21 @@ import { createPluginStepExecutorHost } from "../server/workflow-executor-runtim
 describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
   let tmpDir: string;
   let teamCollabDir: string;
-  let teaConfigPath: string;
+  let gtConfigDir: string;
 
   beforeEach(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "gitea-identity-bridge-"));
     teamCollabDir = path.join(tmpDir, "plugin-data", "team-collab");
     fs.mkdirSync(teamCollabDir, { recursive: true });
-    teaConfigPath = path.join(tmpDir, "tea-config.yml");
+    gtConfigDir = path.join(tmpDir, "gitea-cli");
+    fs.mkdirSync(gtConfigDir, { recursive: true });
   });
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("discovers identities from Team Collab roster/secrets, deduplicates overlapping tea logins, and supplements standalone tea accounts with masked previews", async () => {
+  it("discovers identities from Team Collab roster/secrets, deduplicates overlapping gt accounts without fetching overlapped tokens, and supplements standalone gt accounts with masked previews", async () => {
     const aliceToken = "gitea_tok_alice_12345678";
     const bobToken = "gitea_tok_bob_87654321";
     const charlieToken = "gitea_tok_charlie_99990000";
@@ -84,7 +85,7 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
             alice: {
               gitProvider: "gitea",
               giteaToken: aliceToken,
-              // Intentionally omit giteaUrl to verify enrichment from overlapping tea login
+              // Intentionally omit giteaUrl to verify enrichment from overlapping gt account
               sshKeyPath: aliceSshKey,
               updatedAt: "2026-11-25T00:00:00.000Z",
             },
@@ -107,25 +108,84 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
       "utf8",
     );
 
-    // tea/config.yml has an overlapping login for alice_c and a standalone login for charlie
+    // gitea-cli/hosts.yml has an overlapping account for alice_c, a standalone token account for charlie, and an ssh-only bot
+    const botSshKey = path.join(tmpDir, "id_ed25519_bot");
+    fs.writeFileSync(botSshKey, "PRIVATE KEY STUB", "utf8");
     fs.writeFileSync(
-      teaConfigPath,
+      path.join(gtConfigDir, "config.yml"),
+      'version: "1"\ndefault_host: https://git.corp.local\n',
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(gtConfigDir, "hosts.yml"),
       [
-        "logins:",
-        "  - name: corp-alice",
-        "    url: https://git.corp.local",
-        `    token: ${aliceToken}`,
-        "    user: alice_c",
-        "    ssh_host: git.corp.local",
-        "    default: true",
-        "  - name: charlie-ops",
-        "    url: https://git.corp.local",
-        `    token: ${charlieToken}`,
-        "    user: charlie",
-        "    default: false",
+        'version: "1"',
+        "hosts:",
+        "    https://git.corp.local:",
+        "        user: alice_c",
+        "        ssh_host: git.corp.local",
+        "        users:",
+        "            alice_c:",
+        "                auth_method: token",
+        "                credential_store: keyring",
+        "            charlie:",
+        "                auth_method: token",
+        "                credential_store: keyring",
+        "            ssh-bot:",
+        "                auth_method: ssh",
+        `                ssh_key: ${botSshKey}`,
       ].join("\n"),
       "utf8",
     );
+
+    const tokenCalls: string[] = [];
+    const runGt = vi.fn(async (args: string[]) => {
+      if (args[0] === "auth" && args[1] === "status") {
+        return {
+          ok: true,
+          exitCode: 0,
+          stdout: JSON.stringify([
+            {
+              active: true,
+              credential_available: true,
+              credential_store: "keyring",
+              error: null,
+              host: "https://git.corp.local",
+              method: "token",
+              user: "alice_c",
+            },
+            {
+              active: false,
+              credential_available: true,
+              credential_store: "keyring",
+              error: null,
+              host: "https://git.corp.local",
+              method: "token",
+              user: "charlie",
+            },
+            {
+              active: false,
+              credential_available: true,
+              credential_store: "",
+              error: null,
+              host: "https://git.corp.local",
+              method: "ssh",
+              user: "ssh-bot",
+            },
+          ]),
+          stderr: "",
+        };
+      }
+      if (args[0] === "auth" && args[1] === "token") {
+        const user = args[args.indexOf("--user") + 1];
+        tokenCalls.push(user);
+        if (user === "charlie") {
+          return { ok: true, exitCode: 0, stdout: `${charlieToken}\n`, stderr: "" };
+        }
+        return { ok: false, exitCode: 4, stdout: "", stderr: "unexpected token fetch" };
+      }
+      return { ok: false, exitCode: 2, stdout: "", stderr: "unexpected" };
+    });
 
     const fetchUserProfile = vi.fn().mockResolvedValue({
       login: "charlie",
@@ -135,7 +195,9 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
 
     const bridge = new GiteaIdentityBridge({
       teamCollabDataDir: teamCollabDir,
-      teaConfigPaths: [teaConfigPath],
+      gtConfigDirs: [gtConfigDir],
+      teaConfigPaths: [],
+      runGt,
       homeDir: tmpDir,
       fetchUserProfile,
     });
@@ -143,18 +205,32 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
     const loaded = await bridge.loadIdentities();
     expect(loaded.teamCollabAvailable).toBe(true);
     expect(loaded.teamCollabMembersCount).toBe(2);
-    expect(loaded.identities.map((i) => i.id)).toEqual(["alice", "bob", "tea:charlie-ops"]);
+    expect(loaded.identities.map((i) => i.id)).toEqual([
+      "alice",
+      "bob",
+      "gt:charlie@git.corp.local",
+      "gt:ssh-bot@git.corp.local",
+    ]);
 
-    // Verify alice was enriched with giteaUrl & sshHost from overlapping tea login instead of duplicated
+    // Overlapped alice_c and ssh-only bot must never trigger gt auth token
+    expect(tokenCalls).toEqual(["charlie"]);
+
+    // Verify alice was enriched with giteaUrl & sshHost from overlapping gt account instead of duplicated
     const aliceRec = loaded.identities.find((i) => i.id === "alice")!;
     expect(aliceRec.giteaUrl).toBe("https://git.corp.local");
     expect(aliceRec.sshHost).toBe("git.corp.local");
 
     // Verify charlie profile was resolved via fetchUserProfile
-    const charlieRec = loaded.identities.find((i) => i.id === "tea:charlie-ops")!;
+    const charlieRec = loaded.identities.find((i) => i.id === "gt:charlie@git.corp.local")!;
     expect(charlieRec.name).toBe("Charlie Ops");
     expect(charlieRec.email).toBe("charlie@corp.local");
+    expect(charlieRec.source).toBe("gt");
     expect(fetchUserProfile).toHaveBeenCalledTimes(1);
+
+    // Verify ssh-only account stays hasToken: false, hasSshKey: true
+    const sshBotRec = loaded.identities.find((i) => i.id === "gt:ssh-bot@git.corp.local")!;
+    expect(sshBotRec.token).toBe("");
+    expect(sshBotRec.sshKeyPath).toBe(botSshKey);
 
     // Verify public summary masks secrets and never leaks raw tokens
     const summaries = loaded.identities.map((i) => bridge.toIdentitySummary(i));
@@ -169,6 +245,230 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
       tokenPreview: "••••5678",
       hasSshKey: true,
       sshKeyPathPreview: "~/id_ed25519_alice",
+    });
+    expect(summaries[3]).toMatchObject({
+      id: "gt:ssh-bot@git.corp.local",
+      source: "gt",
+      hasToken: false,
+      hasSshKey: true,
+    });
+  });
+
+  it("isolates same username across multiple gt hosts and matches strictly by host", async () => {
+    const bridge = new GiteaIdentityBridge({
+      teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      fetchUserProfile: null,
+      runGt: async (args) => {
+        if (args[1] === "status") {
+          return {
+            ok: true,
+            exitCode: 0,
+            stdout: JSON.stringify([
+              {
+                active: true,
+                credential_available: true,
+                credential_store: "keyring",
+                host: "https://git-a.example",
+                method: "token",
+                user: "jerry",
+              },
+              {
+                active: true,
+                credential_available: true,
+                credential_store: "keyring",
+                host: "https://git-b.example",
+                method: "token",
+                user: "jerry",
+              },
+            ]),
+            stderr: "",
+          };
+        }
+        const host = args[args.indexOf("--host") + 1];
+        return {
+          ok: true,
+          exitCode: 0,
+          stdout: host === "https://git-a.example" ? "tok_a\n" : "tok_b\n",
+          stderr: "",
+        };
+      },
+    });
+
+    const loaded = await bridge.loadIdentities();
+    expect(loaded.identities.map((i) => i.id)).toEqual([
+      "gt:jerry@git-a.example",
+      "gt:jerry@git-b.example",
+    ]);
+
+    const resA = bridge.resolveIdentityForHost({
+      effectiveHost: "git-a.example",
+      preferredIdentityId: "gt:jerry@git-a.example",
+      identities: loaded.identities,
+    });
+    expect(resA).toMatchObject({
+      kind: "matched",
+      identity: { id: "gt:jerry@git-a.example", token: "tok_a" },
+    });
+
+    const resB = bridge.resolveIdentityForHost({
+      effectiveHost: "git-b.example",
+      preferredIdentityId: "jerry",
+      identities: loaded.identities,
+    });
+    expect(resB).toMatchObject({
+      kind: "matched",
+      identity: { id: "gt:jerry@git-b.example", token: "tok_b" },
+    });
+  });
+
+  it("falls back to tea/config.yml when gt is ENOENT, deduplicates when both exist, resolves legacy tea:<name> IDs, and dedupes concurrent loadIdentities", async () => {
+    const teaPath = path.join(tmpDir, "tea-config.yml");
+    fs.writeFileSync(
+      teaPath,
+      [
+        "logins:",
+        "  - name: legacy-jerry",
+        "    url: https://git.corp.local",
+        "    ssh_host: git.corp.local",
+        "    user: jerry",
+        "    token: tea_tok_jerry_1234",
+        "    default: true",
+      ].join("\n"),
+      "utf8",
+    );
+
+    // (a) gt ENOENT -> falls back to tea/config.yml and matches preferredIdentityId: "tea:legacy-jerry"
+    const fallbackBridge = new GiteaIdentityBridge({
+      teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
+      teaConfigPaths: [teaPath],
+      fetchUserProfile: null,
+      runGt: async () => ({ ok: false, exitCode: null, stdout: "", stderr: "ENOENT" }),
+    });
+    const fallbackLoaded = await fallbackBridge.loadIdentities();
+    expect(fallbackLoaded.identities).toHaveLength(1);
+    expect(fallbackLoaded.identities[0]).toMatchObject({
+      id: "tea:legacy-jerry",
+      source: "tea",
+      token: "tea_tok_jerry_1234",
+    });
+    expect(
+      fallbackBridge.resolveIdentityForHost({
+        effectiveHost: "git.corp.local",
+        preferredIdentityId: "tea:legacy-jerry",
+        identities: fallbackLoaded.identities,
+      }),
+    ).toMatchObject({
+      kind: "matched",
+      identity: { id: "tea:legacy-jerry", source: "tea" },
+    });
+
+    // (b) Both gt and tea present -> gt wins with zero duplication, (c) legacy tea:<name> still resolves via alias
+    const statusCalls: string[] = [];
+    const tokenCalls: string[] = [];
+    const bothBridge = new GiteaIdentityBridge({
+      teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
+      teaConfigPaths: [teaPath],
+      fetchUserProfile: null,
+      runGt: async (args) => {
+        await new Promise((r) => setTimeout(r, 15));
+        if (args[1] === "status") {
+          statusCalls.push("status");
+          return {
+            ok: true,
+            exitCode: 0,
+            stdout: JSON.stringify([
+              {
+                active: true,
+                credential_available: true,
+                credential_store: "keyring",
+                host: "https://git.corp.local",
+                method: "token",
+                user: "jerry",
+              },
+            ]),
+            stderr: "",
+          };
+        }
+        tokenCalls.push(args[args.indexOf("--user") + 1]);
+        return { ok: true, exitCode: 0, stdout: "gt_tok_jerry_5678\n", stderr: "" };
+      },
+    });
+
+    // Concurrent loadIdentities shares in-flight promise (1 status call + 1 token call)
+    const [load1, load2] = await Promise.all([
+      bothBridge.loadIdentities(),
+      bothBridge.loadIdentities(),
+    ]);
+    expect(statusCalls).toHaveLength(1);
+    expect(tokenCalls).toEqual(["jerry"]);
+    expect(load1.identities).toEqual(load2.identities);
+    expect(load1.identities).toHaveLength(1);
+    expect(load1.identities[0]).toMatchObject({
+      id: "gt:jerry@git.corp.local",
+      source: "gt",
+      token: "gt_tok_jerry_5678",
+    });
+
+    // Legacy alias resolves smoothly to gt identity
+    expect(
+      bothBridge.resolveIdentityForHost({
+        effectiveHost: "git.corp.local",
+        preferredIdentityId: "tea:legacy-jerry",
+        identities: load1.identities,
+      }),
+    ).toMatchObject({
+      kind: "matched",
+      identity: { id: "gt:jerry@git.corp.local", source: "gt" },
+    });
+
+    // Shorthand legacy tea:<username> resolves even without tea/config.yml alias
+    const noTeaBridge = new GiteaIdentityBridge({
+      teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      fetchUserProfile: null,
+      runGt: async (args) =>
+        args[1] === "status"
+          ? {
+              ok: true,
+              exitCode: 0,
+              stdout: JSON.stringify([
+                {
+                  active: true,
+                  credential_available: true,
+                  credential_store: "keyring",
+                  host: "https://git.corp.local",
+                  method: "token",
+                  user: "jerry",
+                },
+              ]),
+              stderr: "",
+            }
+          : { ok: true, exitCode: 0, stdout: "gt_tok_jerry_5678\n", stderr: "" },
+    });
+    const noTeaLoaded = await noTeaBridge.loadIdentities();
+    expect(
+      noTeaBridge.resolveIdentityForHost({
+        effectiveHost: "git.corp.local",
+        preferredIdentityId: "tea:jerry",
+        identities: noTeaLoaded.identities,
+      }),
+    ).toMatchObject({
+      kind: "matched",
+      identity: { id: "gt:jerry@git.corp.local", source: "gt" },
+    });
+    expect(
+      noTeaBridge.resolveIdentityForHost({
+        effectiveHost: "git.corp.local",
+        preferredIdentityId: "tea:ghost",
+        identities: noTeaLoaded.identities,
+      }),
+    ).toMatchObject({
+      kind: "missing_identity",
     });
   });
 
@@ -244,14 +544,18 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
 
     const bridge = new GiteaIdentityBridge({
       teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
       teaConfigPaths: [],
       fetchUserProfile: null,
+      runGt: async () => ({ ok: true, exitCode: 0, stdout: "[]", stderr: "" }),
     });
 
     const resolver = new ProjectGiteaResolver({
       resolveGitRemote: async () => "git@git.corp.local:org/backend.git",
       resolveSshHost: async (h) => h,
-      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      runGt: async () => ({ ok: true, exitCode: 0, stdout: "[]", stderr: "" }),
       probeUrl: async () => true,
       env: { GITEA_TOKEN: "env_fallback_should_not_leak" },
       identityBridge: bridge,
@@ -353,8 +657,10 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
 
     const bridge = new GiteaIdentityBridge({
       teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
       teaConfigPaths: [],
       fetchUserProfile: null,
+      runGt: async () => ({ ok: true, exitCode: 0, stdout: "[]", stderr: "" }),
     });
 
     let preferIssueAssignee = true;
@@ -371,7 +677,9 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
     const resolver = new ProjectGiteaResolver({
       resolveGitRemote: async () => "git@git.corp.local:org/repo.git",
       resolveSshHost: async (h) => h,
-      runTea: async () => ({ stdout: "[]", stderr: "" }),
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      runGt: async () => ({ ok: true, exitCode: 0, stdout: "[]", stderr: "" }),
       identityBridge: bridge,
     });
 
@@ -493,6 +801,7 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
 
     const bridge = new GiteaIdentityBridge({
       teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
       teaConfigPaths: [],
       fetchUserProfile: null,
       execGit: async (cwd, args) => {
@@ -520,7 +829,7 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
       name: "Bob Wang",
       email: "bob@corp.local",
       sshKeyPath: "/Users/bob/.ssh/id_ed25519",
-      source: "tea",
+      source: "gt",
     });
     expect(mainRes).toEqual({ applied: false, isWorktree: false });
     expect(gitCalls).toHaveLength(1);
@@ -532,7 +841,7 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
       name: "Bob Wang",
       email: "bob@corp.local",
       sshKeyPath: "/Users/bob/.ssh/id_ed25519",
-      source: "tea",
+      source: "gt",
     });
     expect(wtRes).toEqual({ applied: true, isWorktree: true });
     expect(gitCalls.map((c) => c.args)).toEqual([
@@ -979,8 +1288,10 @@ describe("GiteaIdentityBridge & Multi-User Identity Integration", () => {
 
     const bridge = new GiteaIdentityBridge({
       teamCollabDataDir: teamCollabDir,
+      gtConfigDirs: [],
       teaConfigPaths: [],
       fetchUserProfile: null,
+      runGt: async () => ({ ok: true, exitCode: 0, stdout: "[]", stderr: "" }),
     });
 
     const mockResolver = {

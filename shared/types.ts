@@ -158,7 +158,7 @@ export type GiteaWorkflowTask = z.infer<typeof GiteaWorkflowTaskSchema>;
 
 export const GiteaIdentitySummarySchema = z.object({
   id: z.string(),
-  source: z.enum(["team-collab", "tea"]),
+  source: z.enum(["team-collab", "gt", "tea"]),
   name: z.string(),
   email: z.string(),
   giteaUsername: z.string().nullable().optional(),
@@ -174,7 +174,7 @@ export type GiteaIdentitySummary = z.infer<typeof GiteaIdentitySummarySchema>;
 
 export const ActiveGiteaIdentitySchema = z.object({
   id: z.string(),
-  source: z.enum(["team-collab", "tea", "env"]),
+  source: z.enum(["team-collab", "gt", "tea", "env"]),
   name: z.string(),
   email: z.string().optional(),
   giteaUsername: z.string().optional(),
@@ -191,7 +191,7 @@ export const ResolvedProjectGiteaSchema = z.object({
   token: z.string(),
   repoOwner: z.string(),
   repoName: z.string(),
-  authSource: z.enum(["team-collab", "tea", "env", "anonymous"]),
+  authSource: z.enum(["team-collab", "gt", "tea", "env", "anonymous"]),
   activeIdentity: ActiveGiteaIdentitySchema.nullable().optional(),
   sshKeyPath: z.string().optional(),
   errorMessage: z.string().optional(),
@@ -282,7 +282,7 @@ export const IssueRunIndexEntrySchema = z.object({
   baseUrl: z.string().optional(),
   token: z.string().optional(),
   identityId: z.string().optional(),
-  identitySource: z.enum(["team-collab", "tea", "env"]).optional(),
+  identitySource: z.enum(["team-collab", "gt", "tea", "env"]).optional(),
   authorName: z.string().optional(),
   authorEmail: z.string().optional(),
   giteaUsername: z.string().optional(),
@@ -301,7 +301,7 @@ export const GiteaProjectDiagnosticSchema = z.object({
   repoOwner: z.string(),
   repoName: z.string(),
   connectionStatus: z.enum(["connected", "unauthorized", "unreachable", "not_gitea"]),
-  authSource: z.enum(["team-collab", "tea", "env", "anonymous", "none"]),
+  authSource: z.enum(["team-collab", "gt", "tea", "env", "anonymous", "none"]),
   activeIdentity: ActiveGiteaIdentitySchema.nullable().optional(),
   authorized: z.boolean(),
   readyLabel: z.string(),

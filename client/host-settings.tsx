@@ -134,7 +134,8 @@ export function formatIdentityOptionLabel(
   item: GiteaIdentitySummary,
   t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
 ): string {
-  const sourceTag = item.source === "team-collab" ? "Team Collab" : "tea";
+  const sourceTag =
+    item.source === "team-collab" ? "Team Collab" : item.source === "tea" ? "tea" : "gt";
   const usernameTag = item.giteaUsername ? `@${item.giteaUsername}` : `@${item.id}`;
   let credStatus = t("settings.identities.noCredentials");
   if (item.hasToken && item.hasSshKey) {
@@ -182,7 +183,7 @@ export function formatIdentityRosterHint(
   if (teamCollabStatus?.available) {
     return t("settings.identities.rosterConnected", { count: identities.length });
   }
-  return t("settings.identities.rosterTea", { count: identities.length });
+  return t("settings.identities.rosterGt", { count: identities.length });
 }
 
 export const formatTeamCollabHint = formatIdentityRosterHint;
