@@ -233,11 +233,11 @@
       "tokenAndSsh": "Token + SSH",
       "tokenReady": "Token ready",
       "sshOnly": "SSH only (missing API Token)",
-      "autoMatch": "Auto-match (prefer Team Collab / tea default)",
+      "autoMatch": "Auto-match (prefer Team Collab / gt default)",
       "inheritIdentity": "Inherit global default identity",
       "currentSelected": "Currently selected ({{value}})",
       "rosterConnected": "Team Collab connected · {{count}} Gitea identities available",
-      "rosterTea": "Detected {{count}} local tea login identities",
+      "rosterGt": "Detected {{count}} local gt login identities",
       "syncFailed": "Failed to sync local accounts"
     },
     "diagnostics": {
@@ -280,7 +280,7 @@
       "baseBranchLabel": "Global Default Base Branch",
       "baseBranchHint": "Fallback when no project branch is set (e.g., main, develop). Leave blank to auto-detect remote HEAD",
       "identityLabel": "Default Gitea Identity",
-      "identityHint": "Used to fetch issues, set worktree Git commit author, push branches, and create PRs; reuses Team Collab roster and local tea logins",
+      "identityHint": "Used to fetch issues, set worktree Git commit author, push branches, and create PRs; reuses Team Collab roster and local gt logins",
       "preferAssigneeLabel": "Prefer Issue Assignee",
       "preferAssigneeHint": "When enabled, claims, commits, and opens PRs as the matched enabled member if the issue assignee has a valid token; falls back to default otherwise",
       "syncLabel": "Identity Roster Sync",
