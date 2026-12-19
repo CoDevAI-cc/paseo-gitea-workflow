@@ -31,6 +31,7 @@ describe("gt-auth helpers & GtAuthClient", () => {
       GITEA_TOKEN: "secret",
       GITEA_CLI_HOST: "https://git.corp.local",
       GITEA_INSTANCE_URL: "https://git.corp.local",
+      GITEA_INSTANCE_INSECURE: "true",
       GITEA_SERVER_URL: "https://git.corp.local",
       GITHUB_SERVER_URL: "https://github.com",
       GITEA_CLI_USER: "alice",
@@ -45,6 +46,7 @@ describe("gt-auth helpers & GtAuthClient", () => {
     expect(sanitized.GITEA_TOKEN).toBeUndefined();
     expect(sanitized.GITEA_CLI_HOST).toBeUndefined();
     expect(sanitized.GITEA_INSTANCE_URL).toBeUndefined();
+    expect(sanitized.GITEA_INSTANCE_INSECURE).toBeUndefined();
     expect(sanitized.GITEA_SERVER_URL).toBeUndefined();
     expect(sanitized.GITHUB_SERVER_URL).toBeUndefined();
     expect(sanitized.GITEA_CLI_USER).toBeUndefined();
@@ -354,5 +356,220 @@ describe("gt-auth helpers & GtAuthClient", () => {
     expect(gtAccountBindsHost(account, "ssh.corp.example", "2222")).toBe(true);
     expect(gtAccountBindsHost(account, "ssh.corp.example")).toBe(true);
     expect(gtAccountBindsHost(account, "unrelated.example")).toBe(false);
+  });
+
+  it("parses inline empty user objects like alice: {} in hosts.yml", () => {
+    const accounts = parseGtHostsYaml(
+      [
+        'version: "1"',
+        "hosts:",
+        "    https://git.inline.example:",
+        "        user: alice",
+        "        users:",
+        "            alice: {}",
+        '            "bob": {} # trailing comment',
+        "            carol:",
+        "                auth_method: ssh",
+      ].join("\n"),
+      { homeDir: tmpDir },
+    );
+
+    expect(accounts.map((a) => ({ user: a.user, active: a.active, method: a.authMethod }))).toEqual(
+      [
+        { user: "alice", active: true, method: "token" },
+        { user: "bob", active: false, method: "token" },
+        { user: "carol", active: false, method: "ssh" },
+      ],
+    );
+  });
+
+  it("injects GITEA_CLI_CONFIG_DIR matching configDirs into runGt env and scopes multi-dir fetchToken", async () => {
+    const dirA = path.join(tmpDir, "cfg-a");
+    const dirB = path.join(tmpDir, "cfg-b");
+    fs.mkdirSync(dirA, { recursive: true });
+    fs.mkdirSync(dirB, { recursive: true });
+    fs.writeFileSync(
+      path.join(dirA, "hosts.yml"),
+      [
+        'version: "1"',
+        "hosts:",
+        "    https://git-a.example:",
+        "        user: alice",
+        "        users:",
+        "            alice: {}",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dirB, "hosts.yml"),
+      [
+        'version: "1"',
+        "hosts:",
+        "    https://git-b.example:",
+        "        user: bob",
+        "        users:",
+        "            bob: {}",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const seenEnvCalls: Array<{ args: string[]; configDir?: string }> = [];
+    const client = new GtAuthClient({
+      configDirs: [dirA, dirB],
+      env: {},
+      runGt: async (args, env) => {
+        seenEnvCalls.push({ args, configDir: env.GITEA_CLI_CONFIG_DIR });
+        if (args[1] === "status") {
+          const host =
+            env.GITEA_CLI_CONFIG_DIR === path.resolve(dirA)
+              ? "https://git-a.example"
+              : "https://git-b.example";
+          const user = env.GITEA_CLI_CONFIG_DIR === path.resolve(dirA) ? "alice" : "bob";
+          return {
+            ok: true,
+            exitCode: 0,
+            stdout: JSON.stringify([
+              {
+                active: true,
+                credential_available: true,
+                credential_store: "keyring",
+                host,
+                method: "token",
+                user,
+              },
+            ]),
+            stderr: "",
+          };
+        }
+        return {
+          ok: true,
+          exitCode: 0,
+          stdout: `tok-${env.GITEA_CLI_CONFIG_DIR === path.resolve(dirA) ? "a" : "b"}\n`,
+          stderr: "",
+        };
+      },
+    });
+
+    const accounts = await client.listAccounts();
+    expect(accounts.map((a) => a.configDir)).toEqual([path.resolve(dirA), path.resolve(dirB)]);
+    expect(seenEnvCalls.map((c) => c.configDir)).toEqual([path.resolve(dirA), path.resolve(dirB)]);
+
+    const tokA = await client.fetchToken("https://git-a.example", "alice");
+    const tokB = await client.fetchToken("https://git-b.example", "bob");
+    expect(tokA).toBe("tok-a");
+    expect(tokB).toBe("tok-b");
+    expect(seenEnvCalls[2]?.configDir).toBe(path.resolve(dirA));
+    expect(seenEnvCalls[3]?.configDir).toBe(path.resolve(dirB));
+
+    // Explicit configDirs with no files still passes configDirs[0]
+    const emptyCustomDir = path.join(tmpDir, "empty-custom");
+    let customSeenDir: string | undefined;
+    const singleClient = new GtAuthClient({
+      configDirs: [emptyCustomDir],
+      env: {},
+      runGt: async (_args, env) => {
+        customSeenDir = env.GITEA_CLI_CONFIG_DIR;
+        return { ok: true, exitCode: 0, stdout: "[]", stderr: "" };
+      },
+    });
+    await singleClient.listAccounts();
+    expect(customSeenDir).toBe(path.resolve(emptyCustomDir));
+  });
+
+  it("enforces command and total timeout budgets and degrades cleanly on hung or killed gt calls", async () => {
+    fs.writeFileSync(
+      path.join(tmpDir, "hosts.yml"),
+      [
+        'version: "1"',
+        "hosts:",
+        "    https://git.timeout.example:",
+        "        user: jerry",
+        "        users:",
+        "            jerry: {}",
+      ].join("\n"),
+      "utf8",
+    );
+
+    const hungClient = new GtAuthClient({
+      configDirs: [tmpDir],
+      env: {},
+      commandTimeoutMs: 40,
+      totalBudgetMs: 60,
+      runGt: () => new Promise(() => {}),
+    });
+
+    const start = Date.now();
+    const accounts = await hungClient.listAccounts();
+    const listElapsed = Date.now() - start;
+    expect(listElapsed).toBeLessThan(500);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]).toMatchObject({
+      id: "gt:jerry@git.timeout.example",
+      credentialAvailable: false,
+      canFetchToken: false,
+    });
+
+    const tokStart = Date.now();
+    const token = await hungClient.fetchToken("https://git.timeout.example", "jerry");
+    expect(Date.now() - tokStart).toBeLessThan(500);
+    expect(token).toBe("");
+
+    // Pre-exhausted budget must not spawn runGt at all
+    const neverCalled = vi.fn();
+    const exhaustedClient = new GtAuthClient({
+      configDirs: [],
+      env: {},
+      runGt: neverCalled,
+    });
+    expect(
+      await exhaustedClient.fetchToken("https://git.ok.example", "jerry", {
+        budgetDeadlineMs: Date.now() - 10,
+      }),
+    ).toBe("");
+    expect(neverCalled).not.toHaveBeenCalled();
+
+    // Rejected ETIMEDOUT / killed error degrades without throwing
+    const killedClient = new GtAuthClient({
+      configDirs: [],
+      env: {},
+      runGt: async () => {
+        const err = Object.assign(new Error("Command failed"), {
+          killed: true,
+          code: "ETIMEDOUT",
+        });
+        throw err;
+      },
+    });
+    expect(await killedClient.listAccounts()).toEqual([]);
+    expect(await killedClient.fetchToken("https://git.ok.example", "jerry")).toBe("");
+  });
+
+  it("rejects uppercase HTTP://, invalid URLs, and flag-shaped usernames without invoking gt", async () => {
+    const runGt = vi.fn();
+    const client = new GtAuthClient({ configDirs: [], env: {}, runGt });
+
+    expect(await client.fetchToken("HTTP://git.plain.example", "jerry")).toBe("");
+    expect(await client.fetchToken("Http://git.plain.example:8080", "jerry")).toBe("");
+    expect(await client.fetchToken("not-a-url", "jerry")).toBe("");
+    expect(await client.fetchToken("ftp://git.example", "jerry")).toBe("");
+    expect(await client.fetchToken("https://git.ok.example", "--sudo")).toBe("");
+    expect(await client.fetchToken("https://git.ok.example", "alice bob")).toBe("");
+    expect(runGt).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates concurrent in-flight fetchToken calls for the same host and user", async () => {
+    const runGt = vi.fn(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+      return { ok: true, exitCode: 0, stdout: "tok_deduped_999\n", stderr: "" };
+    });
+    const client = new GtAuthClient({ configDirs: [], env: {}, runGt });
+
+    const [t1, t2] = await Promise.all([
+      client.fetchToken("https://git.ok.example", "jerry"),
+      client.fetchToken("https://git.ok.example/", "jerry"),
+    ]);
+    expect(t1).toBe("tok_deduped_999");
+    expect(t2).toBe("tok_deduped_999");
+    expect(runGt).toHaveBeenCalledTimes(1);
   });
 });

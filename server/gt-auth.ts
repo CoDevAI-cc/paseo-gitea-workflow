@@ -13,6 +13,7 @@ const POLLUTING_GT_ENV_KEYS = [
   "GITEA_TOKEN",
   "GITEA_CLI_HOST",
   "GITEA_INSTANCE_URL",
+  "GITEA_INSTANCE_INSECURE",
   "GITEA_SERVER_URL",
   "GITHUB_SERVER_URL",
   "GITEA_CLI_USER",
@@ -69,6 +70,7 @@ export function normalizeAndValidateSshKeyPath(
 
 export function buildSanitizedGtEnv(
   baseEnv: Record<string, string | undefined> = process.env,
+  configDir?: string,
 ): NodeJS.ProcessEnv {
   const sanitized: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv)) {
@@ -78,6 +80,9 @@ export function buildSanitizedGtEnv(
   }
   for (const key of POLLUTING_GT_ENV_KEYS) {
     delete sanitized[key];
+  }
+  if (configDir?.trim()) {
+    sanitized.GITEA_CLI_CONFIG_DIR = path.resolve(configDir.trim());
   }
   return sanitized;
 }
@@ -299,6 +304,7 @@ export function parseGtHostsYaml(
     if (inUsers) {
       if (userIndent === null || indent <= userIndent) {
         const withoutComment = trimmed.replace(/\s+#.*$/, "").trim();
+        const inlineEmptyMatch = withoutComment.match(/^(.+?)\s*:\s*\{\s*\}$/);
         if (withoutComment.endsWith(":")) {
           const userName = stripYamlKey(withoutComment.slice(0, -1).trim());
           if (userName && !CONTROL_CHAR_REGEX.test(userName)) {
@@ -310,6 +316,13 @@ export function parseGtHostsYaml(
           } else {
             currentUserName = null;
             userIndent = indent;
+          }
+        } else if (inlineEmptyMatch) {
+          const userName = stripYamlKey(inlineEmptyMatch[1].trim());
+          userIndent = indent;
+          currentUserName = null;
+          if (userName && !CONTROL_CHAR_REGEX.test(userName) && !currentHost.users.has(userName)) {
+            currentHost.users.set(userName, {});
           }
         } else {
           currentUserName = null;
@@ -405,12 +418,26 @@ export interface GtExecResult {
   stderr: string;
 }
 
-export type RunGtFn = (args: string[], env: NodeJS.ProcessEnv) => Promise<GtExecResult>;
+export interface RunGtOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
 
-async function defaultRunGt(args: string[], env: NodeJS.ProcessEnv): Promise<GtExecResult> {
+export type RunGtFn = (
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  options?: RunGtOptions,
+) => Promise<GtExecResult>;
+
+async function defaultRunGt(
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  options?: RunGtOptions,
+): Promise<GtExecResult> {
   try {
     const { stdout, stderr } = await execFileAsync("gt", args, {
-      timeout: 5_000,
+      timeout: options?.timeoutMs ?? 5_000,
+      signal: options?.signal,
       env,
     });
     return {
@@ -444,6 +471,7 @@ export interface GtAccountEntry {
   canFetchToken: boolean;
   isDefault: boolean;
   error: string | null;
+  configDir?: string | null;
 }
 
 export function gtAccountBindsHost(
@@ -485,6 +513,8 @@ export interface GtAuthClientOptions {
   env?: Record<string, string | undefined>;
   homeDir?: string;
   checkSshKeyExists?: (candidatePath: string) => boolean;
+  commandTimeoutMs?: number;
+  totalBudgetMs?: number;
 }
 
 interface RawGtStatusEntry {
@@ -497,59 +527,153 @@ interface RawGtStatusEntry {
   user?: unknown;
 }
 
+interface LocalGtHostAccount extends ParsedGtHostAccount {
+  configDir: string;
+}
+
+const DEFAULT_COMMAND_TIMEOUT_MS = 5_000;
+const DEFAULT_TOTAL_BUDGET_MS = 10_000;
+
 export class GtAuthClient {
   private readonly runGt: RunGtFn;
   private readonly configDirs: readonly string[];
+  private readonly explicitConfigDirs: boolean;
   private readonly env: Record<string, string | undefined>;
   private readonly homeDir: string;
   private readonly checkSshKeyExists?: (candidatePath: string) => boolean;
+  private readonly commandTimeoutMs: number;
+  private readonly totalBudgetMs: number;
+  private readonly lastHostConfigDirMap = new Map<string, string>();
+  private readonly lastAccountConfigDirMap = new Map<string, string>();
+  private lastDefaultConfigDir: string | null = null;
   private inflightListPromise: Promise<GtAccountEntry[]> | null = null;
+  private readonly inflightTokenPromises = new Map<string, Promise<string>>();
 
   constructor(options: GtAuthClientOptions = {}) {
     this.env = options.env ?? process.env;
     this.homeDir = options.homeDir ?? os.homedir();
+    this.explicitConfigDirs = options.configDirs !== undefined;
     this.configDirs = options.configDirs ?? getDefaultGtConfigDirs(this.env, this.homeDir);
     this.runGt = options.runGt ?? defaultRunGt;
     this.checkSshKeyExists = options.checkSshKeyExists;
+    this.commandTimeoutMs =
+      typeof options.commandTimeoutMs === "number" && options.commandTimeoutMs > 0
+        ? options.commandTimeoutMs
+        : DEFAULT_COMMAND_TIMEOUT_MS;
+    this.totalBudgetMs =
+      typeof options.totalBudgetMs === "number" && options.totalBudgetMs > 0
+        ? options.totalBudgetMs
+        : DEFAULT_TOTAL_BUDGET_MS;
+  }
+
+  getTotalBudgetMs(): number {
+    return this.totalBudgetMs;
+  }
+
+  private async invokeGtWithBudget(
+    args: string[],
+    env: NodeJS.ProcessEnv,
+    budgetDeadlineMs?: number,
+  ): Promise<GtExecResult> {
+    const remainingMs =
+      budgetDeadlineMs !== undefined
+        ? Math.min(this.commandTimeoutMs, budgetDeadlineMs - Date.now())
+        : Math.min(this.commandTimeoutMs, this.totalBudgetMs);
+    if (remainingMs <= 0) {
+      return {
+        ok: false,
+        exitCode: null,
+        stdout: "",
+        stderr: "gt timeout budget exceeded",
+      };
+    }
+
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const execPromise = Promise.resolve()
+        .then(() => this.runGt(args, env, { timeoutMs: remainingMs, signal: controller.signal }))
+        .catch(() => ({
+          ok: false,
+          exitCode: null,
+          stdout: "",
+          stderr: "gt invocation error",
+        }));
+      const timeoutPromise = new Promise<GtExecResult>((resolve) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          resolve({
+            ok: false,
+            exitCode: null,
+            stdout: "",
+            stderr: "gt command timed out",
+          });
+        }, remainingMs);
+      });
+      return await Promise.race([execPromise, timeoutPromise]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
   }
 
   private readLocalMetadata(): {
     defaultHost: string | null;
     hostSshMap: Map<string, string>;
-    accounts: ParsedGtHostAccount[];
+    accounts: LocalGtHostAccount[];
+    activeConfigDirs: string[];
+    hostConfigDirMap: Map<string, string>;
+    accountConfigDirMap: Map<string, string>;
   } {
     let defaultHost: string | null = null;
     const seenConfigFiles = new Set<string>();
     const seenHostFiles = new Set<string>();
+    const activeConfigDirs: string[] = [];
+    const seenActiveDirs = new Set<string>();
     const hostSshMap = new Map<string, string>();
+    const hostConfigDirMap = new Map<string, string>();
+    const accountConfigDirMap = new Map<string, string>();
     const seenAccounts = new Set<string>();
-    const accounts: ParsedGtHostAccount[] = [];
+    const accounts: LocalGtHostAccount[] = [];
+
+    const recordActiveDir = (dir: string) => {
+      const resolved = path.resolve(dir);
+      if (!seenActiveDirs.has(resolved)) {
+        seenActiveDirs.add(resolved);
+        activeConfigDirs.push(resolved);
+      }
+      return resolved;
+    };
 
     for (const dir of this.configDirs) {
-      const configPath = path.join(dir, "config.yml");
-      if (!defaultHost) {
-        try {
-          if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
-            const realConfig = fs.realpathSync(configPath);
-            if (!seenConfigFiles.has(realConfig)) {
-              seenConfigFiles.add(realConfig);
+      const resolvedDir = path.resolve(dir);
+      const configPath = path.join(resolvedDir, "config.yml");
+      try {
+        if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
+          const realConfig = fs.realpathSync(configPath);
+          if (!seenConfigFiles.has(realConfig)) {
+            seenConfigFiles.add(realConfig);
+            recordActiveDir(resolvedDir);
+            if (!defaultHost) {
               const parsed = parseGtConfigYaml(fs.readFileSync(realConfig, "utf8"));
               if (parsed.defaultHost) {
                 defaultHost = parsed.defaultHost;
               }
             }
           }
-        } catch {
-          // Ignore unreadable config.yml
         }
+      } catch {
+        // Ignore unreadable config.yml
       }
 
-      const hostsPath = path.join(dir, "hosts.yml");
+      const hostsPath = path.join(resolvedDir, "hosts.yml");
       try {
         if (fs.existsSync(hostsPath) && fs.statSync(hostsPath).isFile()) {
           const realHosts = fs.realpathSync(hostsPath);
           if (!seenHostFiles.has(realHosts)) {
             seenHostFiles.add(realHosts);
+            recordActiveDir(resolvedDir);
             const parsedAccounts = parseGtHostsYaml(fs.readFileSync(realHosts, "utf8"), {
               homeDir: this.homeDir,
               checkSshKeyExists: this.checkSshKeyExists,
@@ -559,10 +683,14 @@ export class GtAuthClient {
               if (entry.sshHost && !hostSshMap.has(hostKey)) {
                 hostSshMap.set(hostKey, entry.sshHost);
               }
+              if (!hostConfigDirMap.has(hostKey)) {
+                hostConfigDirMap.set(hostKey, resolvedDir);
+              }
               const accountKey = `${hostKey}::${entry.user.toLowerCase()}`;
               if (!seenAccounts.has(accountKey)) {
                 seenAccounts.add(accountKey);
-                accounts.push(entry);
+                accountConfigDirMap.set(accountKey, resolvedDir);
+                accounts.push({ ...entry, configDir: resolvedDir });
               }
             }
           }
@@ -572,12 +700,39 @@ export class GtAuthClient {
       }
     }
 
-    return { defaultHost, hostSshMap, accounts };
+    this.lastDefaultConfigDir =
+      activeConfigDirs[0] ??
+      (this.explicitConfigDirs && this.configDirs.length > 0
+        ? path.resolve(this.configDirs[0])
+        : null);
+    this.lastHostConfigDirMap.clear();
+    for (const [k, v] of hostConfigDirMap) {
+      this.lastHostConfigDirMap.set(k, v);
+    }
+    this.lastAccountConfigDirMap.clear();
+    for (const [k, v] of accountConfigDirMap) {
+      this.lastAccountConfigDirMap.set(k, v);
+    }
+
+    return {
+      defaultHost,
+      hostSshMap,
+      accounts,
+      activeConfigDirs,
+      hostConfigDirMap,
+      accountConfigDirMap,
+    };
   }
 
-  private async loadAccountsOnce(): Promise<GtAccountEntry[]> {
-    const { defaultHost, hostSshMap, accounts: fileAccounts } = this.readLocalMetadata();
-    const fileAccountMap = new Map<string, ParsedGtHostAccount>();
+  private async loadAccountsOnce(budgetDeadlineMs: number): Promise<GtAccountEntry[]> {
+    const {
+      defaultHost,
+      hostSshMap,
+      accounts: fileAccounts,
+      activeConfigDirs,
+      accountConfigDirMap,
+    } = this.readLocalMetadata();
+    const fileAccountMap = new Map<string, LocalGtHostAccount>();
     for (const entry of fileAccounts) {
       fileAccountMap.set(`${entry.hostUrl.toLowerCase()}::${entry.user.toLowerCase()}`, entry);
     }
@@ -589,74 +744,97 @@ export class GtAuthClient {
     const merged: MergedEntry[] = [];
     const seenKeys = new Set<string>();
 
-    try {
-      const res = await this.runGt(
-        ["auth", "status", "--no-input", "--json", GT_STATUS_FIELDS],
-        buildSanitizedGtEnv(this.env),
-      );
-      if (res.ok && res.exitCode === 0 && res.stdout.trim()) {
-        const parsed: unknown = JSON.parse(res.stdout);
-        if (Array.isArray(parsed)) {
-          for (const raw of parsed as RawGtStatusEntry[]) {
-            if (!raw || typeof raw !== "object") {
-              continue;
-            }
-            const store =
-              typeof raw.credential_store === "string"
-                ? raw.credential_store.trim().toLowerCase()
-                : "";
-            if (store === "environment") {
-              continue;
-            }
-            const rawHost = typeof raw.host === "string" ? raw.host.trim() : "";
-            const user = typeof raw.user === "string" ? raw.user.trim() : "";
-            if (!rawHost || !user || CONTROL_CHAR_REGEX.test(user)) {
-              continue;
-            }
-            const endpoint = parseGiteaEndpoint(rawHost);
-            if (!endpoint) {
-              continue;
-            }
-            const hostKey = endpoint.baseUrl.toLowerCase();
-            const accountKey = `${hostKey}::${user.toLowerCase()}`;
-            if (seenKeys.has(accountKey)) {
-              continue;
-            }
-            seenKeys.add(accountKey);
+    const statusConfigDirs: Array<string | undefined> =
+      activeConfigDirs.length > 0
+        ? activeConfigDirs
+        : this.explicitConfigDirs && this.configDirs.length > 0
+          ? [path.resolve(this.configDirs[0])]
+          : [undefined];
 
-            const fileMeta = fileAccountMap.get(accountKey);
-            const authMethod =
-              typeof raw.method === "string" && raw.method.trim()
-                ? raw.method.trim().toLowerCase()
-                : (fileMeta?.authMethod ?? "token");
-            const credentialAvailable = Boolean(raw.credential_available);
-            const canFetchToken =
-              credentialAvailable &&
-              authMethod !== "ssh" &&
-              store !== "environment" &&
-              !endpoint.baseUrl.startsWith("http://");
+    for (const dir of statusConfigDirs) {
+      if (budgetDeadlineMs - Date.now() <= 0) {
+        break;
+      }
+      try {
+        const res = await this.invokeGtWithBudget(
+          ["auth", "status", "--no-input", "--json", GT_STATUS_FIELDS],
+          buildSanitizedGtEnv(this.env, dir),
+          budgetDeadlineMs,
+        );
+        if (res.ok && res.exitCode === 0 && res.stdout.trim()) {
+          const parsed: unknown = JSON.parse(res.stdout);
+          if (Array.isArray(parsed)) {
+            for (const raw of parsed as RawGtStatusEntry[]) {
+              if (!raw || typeof raw !== "object") {
+                continue;
+              }
+              const store =
+                typeof raw.credential_store === "string"
+                  ? raw.credential_store.trim().toLowerCase()
+                  : "";
+              if (store === "environment") {
+                continue;
+              }
+              const rawHost = typeof raw.host === "string" ? raw.host.trim() : "";
+              const user = typeof raw.user === "string" ? raw.user.trim() : "";
+              if (!rawHost || !user || CONTROL_CHAR_REGEX.test(user)) {
+                continue;
+              }
+              const endpoint = parseGiteaEndpoint(rawHost);
+              if (!endpoint) {
+                continue;
+              }
+              const hostKey = endpoint.baseUrl.toLowerCase();
+              const accountKey = `${hostKey}::${user.toLowerCase()}`;
+              if (seenKeys.has(accountKey)) {
+                continue;
+              }
+              seenKeys.add(accountKey);
 
-            merged.push({
-              id: `gt:${user}@${endpoint.host}`,
-              hostUrl: endpoint.baseUrl,
-              hostname: endpoint.hostname,
-              host: endpoint.host,
-              user,
-              active: Boolean(raw.active),
-              sshHost: hostSshMap.get(hostKey) ?? fileMeta?.sshHost ?? null,
-              sshKeyPath: fileMeta?.sshKeyPath ?? null,
-              authMethod,
-              credentialStore: store || fileMeta?.credentialStore || "",
-              credentialAvailable,
-              canFetchToken,
-              isDefault: false,
-              error: typeof raw.error === "string" && raw.error.trim() ? raw.error.trim() : null,
-            });
+              const fileMeta = fileAccountMap.get(accountKey);
+              const resolvedAccountDir =
+                dir ?? fileMeta?.configDir ?? accountConfigDirMap.get(accountKey) ?? null;
+              if (resolvedAccountDir) {
+                this.lastAccountConfigDirMap.set(accountKey, resolvedAccountDir);
+                if (!this.lastHostConfigDirMap.has(hostKey)) {
+                  this.lastHostConfigDirMap.set(hostKey, resolvedAccountDir);
+                }
+              }
+
+              const authMethod =
+                typeof raw.method === "string" && raw.method.trim()
+                  ? raw.method.trim().toLowerCase()
+                  : (fileMeta?.authMethod ?? "token");
+              const credentialAvailable = Boolean(raw.credential_available);
+              const canFetchToken =
+                credentialAvailable &&
+                authMethod !== "ssh" &&
+                store !== "environment" &&
+                endpoint.origin.startsWith("https://");
+
+              merged.push({
+                id: `gt:${user}@${endpoint.host}`,
+                hostUrl: endpoint.baseUrl,
+                hostname: endpoint.hostname,
+                host: endpoint.host,
+                user,
+                active: Boolean(raw.active),
+                sshHost: hostSshMap.get(hostKey) ?? fileMeta?.sshHost ?? null,
+                sshKeyPath: fileMeta?.sshKeyPath ?? null,
+                authMethod,
+                credentialStore: store || fileMeta?.credentialStore || "",
+                credentialAvailable,
+                canFetchToken,
+                isDefault: false,
+                error: typeof raw.error === "string" && raw.error.trim() ? raw.error.trim() : null,
+                configDir: resolvedAccountDir,
+              });
+            }
           }
         }
+      } catch {
+        // Ignore CLI execution or JSON parse failure; fall back to hosts.yml metadata
       }
-    } catch {
-      // Ignore CLI execution or JSON parse failure; fall back to hosts.yml metadata
     }
 
     for (const fileMeta of fileAccounts) {
@@ -681,6 +859,7 @@ export class GtAuthClient {
         canFetchToken: false,
         isDefault: false,
         error: null,
+        configDir: fileMeta.configDir,
       });
     }
 
@@ -720,42 +899,108 @@ export class GtAuthClient {
     return merged.map(({ active: _active, ...entry }) => entry);
   }
 
-  listAccounts(): Promise<GtAccountEntry[]> {
+  listAccounts(options?: { budgetDeadlineMs?: number }): Promise<GtAccountEntry[]> {
     if (!this.inflightListPromise) {
-      this.inflightListPromise = this.loadAccountsOnce().finally(() => {
+      const deadline = options?.budgetDeadlineMs ?? Date.now() + this.totalBudgetMs;
+      this.inflightListPromise = this.loadAccountsOnce(deadline).finally(() => {
         this.inflightListPromise = null;
       });
     }
     return this.inflightListPromise;
   }
 
-  async fetchToken(hostUrl: string, user: string): Promise<string> {
+  private resolveTargetConfigDir(
+    hostKey: string,
+    accountKey: string,
+    explicitConfigDir?: string,
+  ): string | undefined {
+    if (explicitConfigDir?.trim()) {
+      return path.resolve(explicitConfigDir.trim());
+    }
+    const cachedAccountDir = this.lastAccountConfigDirMap.get(accountKey);
+    if (cachedAccountDir) {
+      return cachedAccountDir;
+    }
+    const cachedHostDir = this.lastHostConfigDirMap.get(hostKey);
+    if (cachedHostDir) {
+      return cachedHostDir;
+    }
+    if (
+      this.lastAccountConfigDirMap.size === 0 &&
+      this.lastHostConfigDirMap.size === 0 &&
+      this.configDirs.length > 0
+    ) {
+      this.readLocalMetadata();
+      const loadedAccountDir = this.lastAccountConfigDirMap.get(accountKey);
+      if (loadedAccountDir) {
+        return loadedAccountDir;
+      }
+      const loadedHostDir = this.lastHostConfigDirMap.get(hostKey);
+      if (loadedHostDir) {
+        return loadedHostDir;
+      }
+    }
+    if (this.lastDefaultConfigDir) {
+      return this.lastDefaultConfigDir;
+    }
+    if (this.explicitConfigDirs && this.configDirs.length > 0) {
+      return path.resolve(this.configDirs[0]);
+    }
+    return undefined;
+  }
+
+  fetchToken(
+    hostUrl: string,
+    user: string,
+    options?: { configDir?: string; budgetDeadlineMs?: number },
+  ): Promise<string> {
     const cleanHost = hostUrl?.trim() ?? "";
     const cleanUser = user?.trim() ?? "";
+    const endpoint = parseGiteaEndpoint(cleanHost);
     if (
-      !cleanHost ||
+      !endpoint ||
+      !endpoint.origin.startsWith("https://") ||
       !cleanUser ||
-      cleanHost.startsWith("http://") ||
-      CONTROL_CHAR_REGEX.test(cleanHost) ||
-      CONTROL_CHAR_REGEX.test(cleanUser)
+      cleanUser.startsWith("-") ||
+      CONTROL_CHAR_REGEX.test(cleanUser) ||
+      /\s/.test(cleanUser)
     ) {
-      return "";
+      return Promise.resolve("");
     }
-    try {
-      const res = await this.runGt(
-        ["auth", "token", "--no-input", "--host", cleanHost, "--user", cleanUser],
-        buildSanitizedGtEnv(this.env),
-      );
-      if (!res.ok || res.exitCode !== 0) {
+
+    const hostKey = endpoint.baseUrl.toLowerCase();
+    const accountKey = `${hostKey}::${cleanUser.toLowerCase()}`;
+    const targetConfigDir = this.resolveTargetConfigDir(hostKey, accountKey, options?.configDir);
+    const inflightKey = `${targetConfigDir ?? ""}::${accountKey}`;
+
+    const existing = this.inflightTokenPromises.get(inflightKey);
+    if (existing) {
+      return existing;
+    }
+
+    const promise = (async () => {
+      try {
+        const res = await this.invokeGtWithBudget(
+          ["auth", "token", "--no-input", "--host", endpoint.baseUrl, "--user", cleanUser],
+          buildSanitizedGtEnv(this.env, targetConfigDir),
+          options?.budgetDeadlineMs,
+        );
+        if (!res.ok || res.exitCode !== 0) {
+          return "";
+        }
+        const token = res.stdout.trim();
+        if (!token || CONTROL_CHAR_REGEX.test(token)) {
+          return "";
+        }
+        return token;
+      } catch {
         return "";
       }
-      const token = res.stdout.trim();
-      if (!token || CONTROL_CHAR_REGEX.test(token)) {
-        return "";
-      }
-      return token;
-    } catch {
-      return "";
-    }
+    })().finally(() => {
+      this.inflightTokenPromises.delete(inflightKey);
+    });
+
+    this.inflightTokenPromises.set(inflightKey, promise);
+    return promise;
   }
 }
