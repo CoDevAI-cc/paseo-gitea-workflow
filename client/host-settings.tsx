@@ -134,7 +134,8 @@ export function formatIdentityOptionLabel(
   item: GiteaIdentitySummary,
   t: GiteaWorkflowTranslateFn = fallbackTranslate as GiteaWorkflowTranslateFn,
 ): string {
-  const sourceTag = item.source === "team-collab" ? "Team Collab" : "gt";
+  const sourceTag =
+    item.source === "team-collab" ? "Team Collab" : item.source === "tea" ? "tea" : "gt";
   const usernameTag = item.giteaUsername ? `@${item.giteaUsername}` : `@${item.id}`;
   let credStatus = t("settings.identities.noCredentials");
   if (item.hasToken && item.hasSshKey) {

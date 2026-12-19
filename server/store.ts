@@ -21,7 +21,7 @@ export class IssueRunIndexStore {
       const content = await readFile(this.storageFilePath, "utf8");
       await chmod(this.storageFilePath, 0o600).catch(() => {});
       const parsed: unknown = JSON.parse(content);
-      const allowedIdentitySources = new Set(["team-collab", "gt", "env"]);
+      const allowedIdentitySources = new Set(["team-collab", "gt", "tea", "env"]);
       if (Array.isArray(parsed)) {
         for (const item of parsed) {
           if (!item || typeof item !== "object" || Array.isArray(item)) {
@@ -102,7 +102,7 @@ export class IssueRunIndexStore {
     baseUrl?: string;
     token?: string;
     identityId?: string;
-    identitySource?: "team-collab" | "gt" | "env";
+    identitySource?: "team-collab" | "gt" | "tea" | "env";
     authorName?: string;
     authorEmail?: string;
     giteaUsername?: string;
@@ -199,10 +199,11 @@ export class IssueRunIndexStore {
           input.repoName,
           input.issueNumber,
         );
-        let identitySource: "team-collab" | "gt" | "env" | undefined;
+        let identitySource: "team-collab" | "gt" | "tea" | "env" | undefined;
         if (
           input.identitySource === "team-collab" ||
           input.identitySource === "gt" ||
+          input.identitySource === "tea" ||
           input.identitySource === "env"
         ) {
           identitySource = input.identitySource;

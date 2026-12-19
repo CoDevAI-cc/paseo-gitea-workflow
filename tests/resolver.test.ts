@@ -78,6 +78,8 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("resolves project with gt account matching URL host", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
+      env: {},
       resolveGitRemote: async () => "git@gitea.corp.com:frontend/web-app.git",
       runGt: makeStubRunGt({
         accounts: [{ host: "https://gitea.corp.com:8443", user: "corp-login" }],
@@ -111,6 +113,8 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("resolves SSH alias via resolveSshHost to true network hostname", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
+      env: {},
       resolveGitRemote: async () => "git@my-alias:infra/gateway.git",
       resolveSshHost: async (host) => {
         if (host === "my-alias") return "real-gitea.internal";
@@ -162,6 +166,8 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
       async (dir) => {
         const resolver = new ProjectGiteaResolver({
           gtConfigDirs: [dir],
+          teaConfigPaths: [],
+          env: {},
           resolveGitRemote: async () =>
             "ssh://git@data.birman-blenny.ts.net:222/CoDevAI/codevai-hub.git",
           runGt: makeStubRunGt({
@@ -198,6 +204,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("falls back to anonymous when gt auth token exits non-zero", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       env: {},
       resolveGitRemote: async () => "git@my-gitea.org:org/repo.git",
       runGt: makeStubRunGt({
@@ -228,6 +235,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("resolves project via HTTP probe but never attaches a token over http://", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       resolveGitRemote: async () => "git@internal-git.local:backend/service.git",
       runGt: makeStubRunGt({ accounts: [] }),
       resolveSshHost: async (h) => h,
@@ -256,6 +264,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("does not send a bare GITEA_TOKEN to an unknown HTTPS host", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       resolveGitRemote: async () => "https://bitbucket.org/acme/app.git",
       runGt: makeStubRunGt({ accounts: [] }),
       env: {
@@ -277,6 +286,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("attaches a host-scoped GITEA_TOKEN_<HOST> to a matching HTTPS origin", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       resolveGitRemote: async () => "https://gitea.corp.com:8443/acme/app.git",
       runGt: makeStubRunGt({ accounts: [] }),
       env: {
@@ -299,6 +309,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("ignores a gt account matched only by username and does not attach its token", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       env: {},
       resolveGitRemote: async () => "git@internal-git.local:backend/service.git",
       runGt: makeStubRunGt({
@@ -329,6 +340,7 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("attaches a bare GITEA_TOKEN only when the host is known to be Gitea via a gt account URL", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
       resolveGitRemote: async () => "https://gitea.known.example/acme/app.git",
       runGt: makeStubRunGt({
         accounts: [
@@ -357,6 +369,8 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
   it("skips non-gitea hosts like github.com", async () => {
     const resolver = new ProjectGiteaResolver({
       gtConfigDirs: [],
+      teaConfigPaths: [],
+      env: {},
       resolveGitRemote: async () => "git@github.com:facebook/react.git",
       runGt: makeStubRunGt({ accounts: [] }),
     });
@@ -367,6 +381,194 @@ describe("ProjectGiteaResolver & GiteaClientPool", () => {
     });
 
     expect(resolved).toBeNull();
+  });
+
+  it("falls back to local tea/config.yml when gt is ENOENT, prefers gt when both exist, and refuses http:// tea tokens", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "gitea-resolver-tea-fallback-"));
+    try {
+      const teaPath = path.join(dir, "tea-config.yml");
+      writeFileSync(
+        teaPath,
+        [
+          "logins:",
+          "  - name: corp-tea",
+          "    url: https://git.legacy.example",
+          "    ssh_host: git.legacy.example",
+          "    user: jerry",
+          "    token: tea-fallback-token",
+          "    default: true",
+          "  - name: plain-http",
+          "    url: http://git.plain.example",
+          "    ssh_host: git.plain.example",
+          "    token: must-not-attach",
+        ].join("\n"),
+        "utf8",
+      );
+
+      // (a) gt ENOENT -> falls back to tea/config.yml
+      const fallbackResolver = new ProjectGiteaResolver({
+        gtConfigDirs: [],
+        teaConfigPaths: [teaPath],
+        env: {},
+        resolveGitRemote: async () => "git@git.legacy.example:org/app.git",
+        resolveSshHost: async (h) => h,
+        runGt: async () => ({ ok: false, exitCode: null, stdout: "", stderr: "ENOENT" }),
+      });
+      const fallbackResolved = await fallbackResolver.resolveProject({
+        projectId: "proj-tea-fallback",
+        projectRootPath: "/repo",
+      });
+      expect(fallbackResolved).toMatchObject({
+        baseUrl: "https://git.legacy.example",
+        token: "tea-fallback-token",
+        authSource: "tea",
+      });
+
+      // Plaintext http:// tea login never attaches token
+      const httpResolver = new ProjectGiteaResolver({
+        gtConfigDirs: [],
+        teaConfigPaths: [teaPath],
+        env: {},
+        resolveGitRemote: async () => "git@git.plain.example:org/app.git",
+        resolveSshHost: async (h) => h,
+        runGt: async () => ({ ok: false, exitCode: null, stdout: "", stderr: "ENOENT" }),
+      });
+      const httpResolved = await httpResolver.resolveProject({
+        projectId: "proj-tea-http",
+        projectRootPath: "/repo",
+      });
+      expect(httpResolved?.token).toBe("");
+      expect(httpResolved?.authSource).toBe("anonymous");
+
+      // (b) Both gt and tea present -> gt takes precedence
+      const bothResolver = new ProjectGiteaResolver({
+        gtConfigDirs: [],
+        teaConfigPaths: [teaPath],
+        env: {},
+        resolveGitRemote: async () => "git@git.legacy.example:org/app.git",
+        resolveSshHost: async (h) => h,
+        runGt: makeStubRunGt({
+          accounts: [{ host: "https://git.legacy.example", user: "jerry" }],
+          tokens: {
+            "https://git.legacy.example::jerry": {
+              ok: true,
+              exitCode: 0,
+              stdout: "gt-preferred-token\n",
+              stderr: "",
+            },
+          },
+        }),
+      });
+      const bothResolved = await bothResolver.resolveProject({
+        projectId: "proj-both",
+        projectRootPath: "/repo",
+      });
+      expect(bothResolved).toMatchObject({
+        baseUrl: "https://git.legacy.example",
+        token: "gt-preferred-token",
+        authSource: "gt",
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports gt v2 GITEA_TOKEN with matching HTTPS GITEA_INSTANCE_URL or GITEA_CLI_HOST and blocks mismatches or http://", async () => {
+    // (a) GITEA_INSTANCE_URL matches host/port
+    const matchingInstance = new ProjectGiteaResolver({
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      resolveGitRemote: async () => "https://git.v2.example:8443/org/app.git",
+      runGt: makeStubRunGt({ accounts: [] }),
+      env: {
+        GITEA_TOKEN: "v2-env-token",
+        GITEA_INSTANCE_URL: "https://git.v2.example:8443",
+      },
+    });
+    const matchedRes = await matchingInstance.resolveProject({
+      projectId: "proj-v2-match",
+      projectRootPath: "/repo",
+    });
+    expect(matchedRes).toMatchObject({
+      baseUrl: "https://git.v2.example:8443",
+      token: "v2-env-token",
+      authSource: "env",
+    });
+
+    // GITEA_CLI_HOST matches SSH remote hostname
+    const matchingCliHost = new ProjectGiteaResolver({
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      resolveGitRemote: async () => "git@git.v2.example:org/app.git",
+      resolveSshHost: async (h) => h,
+      runGt: makeStubRunGt({ accounts: [] }),
+      env: {
+        GITEA_TOKEN: "v2-cli-host-token",
+        GITEA_CLI_HOST: "https://git.v2.example",
+      },
+    });
+    const cliHostRes = await matchingCliHost.resolveProject({
+      projectId: "proj-v2-cli-host",
+      projectRootPath: "/repo",
+    });
+    expect(cliHostRes).toMatchObject({
+      baseUrl: "https://git.v2.example",
+      token: "v2-cli-host-token",
+      authSource: "env",
+    });
+
+    // (b) Mismatched host or port does not leak GITEA_TOKEN
+    const mismatchedHost = new ProjectGiteaResolver({
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      resolveGitRemote: async () => "https://other.example/org/app.git",
+      runGt: makeStubRunGt({ accounts: [] }),
+      env: {
+        GITEA_TOKEN: "v2-env-token",
+        GITEA_INSTANCE_URL: "https://git.v2.example",
+      },
+    });
+    const mismatchRes = await mismatchedHost.resolveProject({
+      projectId: "proj-v2-mismatch",
+      projectRootPath: "/repo",
+    });
+    expect(mismatchRes?.token).toBe("");
+    expect(mismatchRes?.authSource).toBe("anonymous");
+
+    const mismatchedPort = new ProjectGiteaResolver({
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      resolveGitRemote: async () => "https://git.v2.example/org/app.git",
+      runGt: makeStubRunGt({ accounts: [] }),
+      env: {
+        GITEA_TOKEN: "v2-env-token",
+        GITEA_INSTANCE_URL: "https://git.v2.example:8443",
+      },
+    });
+    const mismatchPortRes = await mismatchedPort.resolveProject({
+      projectId: "proj-v2-mismatch-port",
+      projectRootPath: "/repo",
+    });
+    expect(mismatchPortRes?.token).toBe("");
+    expect(mismatchPortRes?.authSource).toBe("anonymous");
+
+    // (c) Plaintext http:// GITEA_INSTANCE_URL is refused
+    const httpEnv = new ProjectGiteaResolver({
+      gtConfigDirs: [],
+      teaConfigPaths: [],
+      resolveGitRemote: async () => "https://git.v2.example/org/app.git",
+      runGt: makeStubRunGt({ accounts: [] }),
+      env: {
+        GITEA_TOKEN: "v2-env-token",
+        GITEA_INSTANCE_URL: "http://git.v2.example",
+      },
+    });
+    const httpRes = await httpEnv.resolveProject({
+      projectId: "proj-v2-http",
+      projectRootPath: "/repo",
+    });
+    expect(httpRes?.token).toBe("");
+    expect(httpRes?.authSource).toBe("anonymous");
   });
 
   it("GiteaClientPool manages and reuses clients", () => {

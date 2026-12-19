@@ -82,6 +82,29 @@ describe("Gitea Workflow Schemas and RPCs", () => {
 
     expect(resolved.authSource).toBe("gt");
     expect(resolved.baseUrl).toBe("https://gitea.internal:8443");
+    expect(
+      ResolvedProjectGiteaSchema.parse({
+        projectId: "proj-1",
+        projectPath: "/workspace/my-app",
+        projectName: "my-app",
+        host: "gitea.internal",
+        baseUrl: "https://gitea.internal:8443",
+        token: "secret-token",
+        repoOwner: "team",
+        repoName: "my-app",
+        authSource: "tea",
+      }).authSource,
+    ).toBe("tea");
+    expect(
+      GiteaIdentitySummarySchema.parse({
+        id: "tea:ops",
+        source: "tea",
+        name: "Ops",
+        email: "ops@example.com",
+        hasToken: true,
+        hasSshKey: false,
+      }).source,
+    ).toBe("tea");
     expect(() =>
       ResolvedProjectGiteaSchema.parse({
         projectId: "proj-1",
