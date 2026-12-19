@@ -24,8 +24,8 @@ Gitea Workflow（`@paseo-plugin/gitea-workflow`）的完整配置与操作说明
 插件严格按主机绑定顺序解析凭据：
 
 1. **Team Collab 成员名录**（可选联动 `team-collab`）：开启「优先匹配 Issue 指派人」时优先匹配指派人身份，否则使用全局或项目指定的 `giteaIdentityId`。
-2. **本机 `gt`（Gitea CLI）登录态**：根据 `gitea-cli/hosts.yml` 中的服务端 URL 或 `ssh_host` 自动匹配，并通过 `gt auth status` / `gt auth token` 读取凭据（无 Keyring 的无头主机可用 `gt auth login --credential-store file` 或 `GITEA_TOKEN_<HOST>`）。
-3. **环境变量**：`GITEA_TOKEN_<HOST>`（主机绑定）或 `GITEA_TOKEN`（仅附加到已知 HTTPS Gitea 服务端）。
+2. **本机 `gt`（Gitea CLI）登录态（含 `tea/config.yml` 回退）**：根据 `gitea-cli/hosts.yml` 中的服务端 URL 或 `ssh_host` 自动匹配，并通过 `gt auth status` / `gt auth token` 读取凭据（无 Keyring 的无头主机可用 `gt auth login --credential-store file` 或 `GITEA_TOKEN_<HOST>`）；若 `gt` 未安装或未覆盖该主机，按只读文件方式回退旧版 `tea/config.yml`（不调用 `tea` 子进程）。
+3. **环境变量**：`GITEA_TOKEN_<HOST>`（主机绑定）、搭配匹配 HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST` 的 `GITEA_TOKEN`，或裸 `GITEA_TOKEN`（仅附加到已知 HTTPS Gitea 服务端）。
 
 > 明文 `http://` 地址与未绑定主机绝不会附加任何 Token。
 

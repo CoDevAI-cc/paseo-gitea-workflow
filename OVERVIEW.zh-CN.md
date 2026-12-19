@@ -11,7 +11,7 @@ Gitea Workflow 在 Paseo 内把 Gitea Issue 变成经过审查的 Pull Request�
 
 ## 凭据与身份
 
-插件不会向无法确认是自己 Gitea 的服务端发送任何 Token。凭据按主机解析，优先级为：`GITEA_TOKEN_<HOST>` 环境变量（如 `GITEA_TOKEN_GITEA_CORP_COM`）、URL 或 SSH 主机匹配的本机 `gt`（Gitea CLI）登录、可选 Team Collab 插件中的成员身份。裸 `GITEA_TOKEN` 只在该主机被其他来源确认是 Gitea 时才会使用；任何 Token 都不会经明文 `http://` 传输。新建 Worktree 中的提交使用匹配成员的作者姓名、邮箱与 SSH 密钥。
+插件不会向无法确认是自己 Gitea 的服务端发送任何 Token。凭据按主机解析，优先级为：`GITEA_TOKEN_<HOST>` 环境变量（如 `GITEA_TOKEN_GITEA_CORP_COM`）、URL 或 SSH 主机匹配的本机 `gt`（Gitea CLI）登录（`gt` 缺失或未覆盖时按文件只读回退旧版 `tea/config.yml`）、搭配匹配 HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST` 的 `GITEA_TOKEN`，以及可选 Team Collab 插件中的成员身份。裸 `GITEA_TOKEN` 只在该主机被其他来源确认是 Gitea 时才会使用；任何 Token 都不会经明文 `http://` 传输。新建 Worktree 中的提交使用匹配成员的作者姓名、邮箱与 SSH 密钥。
 
 ## 前置准备
 

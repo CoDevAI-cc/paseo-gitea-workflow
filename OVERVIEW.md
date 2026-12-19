@@ -11,7 +11,7 @@ Gitea Workflow turns Gitea issues into reviewed pull requests inside Paseo. Labe
 
 ## Credentials and identity
 
-The plugin never sends a token to a server it cannot tell is your Gitea. Credentials resolve per host from, in order: a `GITEA_TOKEN_<HOST>` environment variable (for example `GITEA_TOKEN_GITEA_CORP_COM`), a local `gt` (Gitea CLI) login whose URL or SSH host matches, or a member identity from the optional Team Collab plugin. A bare `GITEA_TOKEN` is used only when the host is otherwise known to be your Gitea, and no token is ever sent over plaintext `http://`. Commits made in created worktrees use the matched member's author name, email, and SSH key.
+The plugin never sends a token to a server it cannot tell is your Gitea. Credentials resolve per host from, in order: a `GITEA_TOKEN_<HOST>` environment variable (for example `GITEA_TOKEN_GITEA_CORP_COM`), a local `gt` (Gitea CLI) login whose URL or SSH host matches (with file-only fallback to legacy `tea/config.yml` when `gt` is absent or unmatched), a `GITEA_TOKEN` paired with a matching HTTPS `GITEA_INSTANCE_URL` / `GITEA_CLI_HOST`, or a member identity from the optional Team Collab plugin. A bare `GITEA_TOKEN` is used only when the host is otherwise known to be your Gitea, and no token is ever sent over plaintext `http://`. Commits made in created worktrees use the matched member's author name, email, and SSH key.
 
 ## Setup
 
