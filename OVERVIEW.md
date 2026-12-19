@@ -11,13 +11,13 @@ Gitea Workflow turns Gitea issues into reviewed pull requests inside Paseo. Labe
 
 ## Credentials and identity
 
-The plugin never sends a token to a server it cannot tell is your Gitea. Credentials resolve per host from, in order: a `GITEA_TOKEN_<HOST>` environment variable (for example `GITEA_TOKEN_GITEA_CORP_COM`), a local `tea` CLI login whose URL or SSH host matches, or a member identity from the optional Team Collab plugin. A bare `GITEA_TOKEN` is used only when the host is otherwise known to be your Gitea, and no token is ever sent over plaintext `http://`. Commits made in created worktrees use the matched member's author name, email, and SSH key.
+The plugin never sends a token to a server it cannot tell is your Gitea. Credentials resolve per host from, in order: a `GITEA_TOKEN_<HOST>` environment variable (for example `GITEA_TOKEN_GITEA_CORP_COM`), a local `gt` (Gitea CLI) login whose URL or SSH host matches, or a member identity from the optional Team Collab plugin. A bare `GITEA_TOKEN` is used only when the host is otherwise known to be your Gitea, and no token is ever sent over plaintext `http://`. Commits made in created worktrees use the matched member's author name, email, and SSH key.
 
 ## Setup
 
 - **Gitea**: Designed for self-hosted Gitea servers. Issue polling needs a token that can read issues and open pull requests.
 - **Issue labels**: Add `agent-ready` (or your configured ready label) to issues, together with `agent-auto` for fully automated delivery or `agent-plan` for a plan checkpoint.
-- **Host tools**: `git` on the Paseo daemon host. `tea` is optional and enables automatic login discovery.
+- **Host tools**: `git` on the Paseo daemon host. `gt` (Gitea CLI) is optional and enables automatic login discovery (headless hosts without a keyring can use `--credential-store file` or `GITEA_TOKEN_<HOST>`).
 
 ## Settings
 
@@ -26,5 +26,5 @@ Enable the plugin globally, then authorize projects one by one; unauthorized pro
 ## Known limits
 
 - Background polling starts when a Paseo client connects or a plugin RPC runs; a fully headless daemon restart stays dormant until then.
-- `agent-harness` role routing and live Team Collab roster sync are available only on hosts that expose `paseo.plugins.invoke`; elsewhere the plugin falls back to `tea` and environment credentials with static settings.
+- `agent-harness` role routing and live Team Collab roster sync are available only on hosts that expose `paseo.plugins.invoke`; elsewhere the plugin falls back to `gt` and environment credentials with static settings.
 - Run state and evidence are stored on the daemon host under the Paseo home directory (`~/.paseo` by default); nothing is sent to the plugin author.

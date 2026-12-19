@@ -11,13 +11,13 @@ Gitea Workflow 在 Paseo 内把 Gitea Issue 变成经过审查的 Pull Request�
 
 ## 凭据与身份
 
-插件不会向无法确认是自己 Gitea 的服务端发送任何 Token。凭据按主机解析，优先级为：`GITEA_TOKEN_<HOST>` 环境变量（如 `GITEA_TOKEN_GITEA_CORP_COM`）、URL 或 SSH 主机匹配的本机 `tea` CLI 登录、可选 Team Collab 插件中的成员身份。裸 `GITEA_TOKEN` 只在该主机被其他来源确认是 Gitea 时才会使用；任何 Token 都不会经明文 `http://` 传输。新建 Worktree 中的提交使用匹配成员的作者姓名、邮箱与 SSH 密钥。
+插件不会向无法确认是自己 Gitea 的服务端发送任何 Token。凭据按主机解析，优先级为：`GITEA_TOKEN_<HOST>` 环境变量（如 `GITEA_TOKEN_GITEA_CORP_COM`）、URL 或 SSH 主机匹配的本机 `gt`（Gitea CLI）登录、可选 Team Collab 插件中的成员身份。裸 `GITEA_TOKEN` 只在该主机被其他来源确认是 Gitea 时才会使用；任何 Token 都不会经明文 `http://` 传输。新建 Worktree 中的提交使用匹配成员的作者姓名、邮箱与 SSH 密钥。
 
 ## 前置准备
 
 - **Gitea**：面向自建 Gitea 服务端。Issue 轮询需要一个能读取 Issue 并创建 Pull Request 的 Token。
 - **Issue 标签**：给 Issue 添加 `agent-ready`（或你配置的就绪标签），并附 `agent-auto`（全自动交付）或 `agent-plan`（方案确认卡点）。
-- **宿主机工具**：Paseo Daemon 所在主机需要 `git`；`tea` 为可选，用于自动发现登录态。
+- **宿主机工具**：Paseo Daemon 所在主机需要 `git`；`gt`（Gitea CLI）为可选，用于自动发现登录态（无 Keyring 的无头主机可使用 `--credential-store file` 或 `GITEA_TOKEN_<HOST>`）。
 
 ## 配置
 
@@ -26,5 +26,5 @@ Gitea Workflow 在 Paseo 内把 Gitea Issue 变成经过审查的 Pull Request�
 ## 已知限制
 
 - 后台轮询在 Paseo 客户端连接或插件 RPC 执行时启动；纯无头重启的 Daemon 在此之前保持休眠。
-- `agent-harness` 角色路由与 Team Collab 实时名录联动仅在暴露 `paseo.plugins.invoke` 的宿主机上生效；其他环境下回落到 `tea` 与环境变量凭据及静态配置。
+- `agent-harness` 角色路由与 Team Collab 实时名录联动仅在暴露 `paseo.plugins.invoke` 的宿主机上生效；其他环境下回落到 `gt` 与环境变量凭据及静态配置。
 - 运行状态与证据保存在 Daemon 主机的 Paseo 主目录下（默认 `~/.paseo`），不会发送给插件作者。

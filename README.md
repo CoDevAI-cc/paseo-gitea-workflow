@@ -19,7 +19,7 @@ Gitea Issue-to-PR automated workflow and quality gate workbench for Paseo.
 
 ## Core Capabilities
 
-1. **Zero-Config Gitea Discovery & Multi-Identity Auth**: Resolves self-hosted Gitea hosts and `owner/repo` targets from Git `origin` remotes, local `tea` CLI logins, environment variables (`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`), or optional `team-collab` member identities. A credential is attached only when the project's host is a known Gitea server (bound via a `GITEA_TOKEN_<HOST>` variable, a `tea` login URL/ssh_host, or an identity's server URL); bare `GITEA_TOKEN` is never sent to unbound hosts, and no token is ever sent over plaintext `http://`.
+1. **Zero-Config Gitea Discovery & Multi-Identity Auth**: Resolves self-hosted Gitea hosts and `owner/repo` targets from Git `origin` remotes, local `gt` (Gitea CLI) logins (`gt auth status` / `gt auth token` + `gitea-cli/hosts.yml`), environment variables (`GITEA_TOKEN_<HOST>` / `GITEA_TOKEN`), or optional `team-collab` member identities. A credential is attached only when the project's host is a known Gitea server (bound via a `GITEA_TOKEN_<HOST>` variable, a `gt` account URL/ssh_host, or an identity's server URL); bare `GITEA_TOKEN` is never sent to unbound hosts, and no token is ever sent over plaintext `http://`.
 2. **Embedded In-Process DAG Engine**: Runs workflow presets (`direct_pr` 0-gate delivery and `grill_plan` 1-gate planning), step attempts, interactions, approvals, and artifact retention directly inside the plugin process.
 3. **Automated Quality Gate & Same-Session Repair**: Executes workspace verification (`typecheck` / `tsc` / `go vet` / `cargo check`) and read-only independent code review, resuming the coding agent session for up to `maxAutomaticRepairCycles` (default `2`) or delivering a `[WIP]` PR when blockers remain.
 4. **Unified Workbench & Settings UI**: Registers the **Gitea Workflow** workspace panel (switching between "DAG Workflow" and "Review Cards"), Command Center entry (`Open Gitea Workflow`), and host/per-project settings screens with English and Simplified Chinese (`zh-CN`) localization.
@@ -44,11 +44,11 @@ Try the interactive sandbox locally (no install, fictional Acme data): `npm run 
 
 | Capability                                                              | Standard Paseo (`>=0.17.3`)                                                               | Custom-Features Paseo                                                             |
 | :---------------------------------------------------------------------- | :---------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
-| Embedded DAG engine, workbench panel, settings UI, `tea`/env auth       | Native                                                                                    | Native                                                                            |
+| Embedded DAG engine, workbench panel, settings UI, `gt`/env auth        | Native                                                                                    | Native                                                                            |
 | Background issue poller startup                                         | Starts when a Paseo client loads (`gitea.poller.bootstrap`) or workspace/agent hooks fire | Same (`context.paseo` captured on RPC or lifecycle hooks; no headless cold-start) |
 | Agent provider/model selection without `agent-harness`                  | Queries host `providers.listModels` default or falls back to `<provider>/default`         | Same when `agent-harness` is absent; uses 4-tier matrix when connected            |
 | `agent-harness` routing (`role`/`tier`/slice)                           | Gracefully disabled; falls back to static plugin settings                                 | Active when `paseo.plugins.invoke` and `agent-harness` are present                |
-| `team-collab` roster & credential sync                                  | Reads local `tea` config and `GITEA_TOKEN*` (plus disk roster files if present)           | Active via `paseo.plugins.invoke` + local `tea` fallback                          |
+| `team-collab` roster & credential sync                                  | Reads local `gt` auth and `GITEA_TOKEN*` (plus disk roster files if present)              | Active via `paseo.plugins.invoke` + local `gt` fallback                           |
 | Remote cross-plugin workflow step delegation (`workflow.step.dispatch`) | Not supported (builtin & local `gitea.*` adapters run natively)                           | Supported via `paseo.plugins.invoke`                                              |
 
 > **Note on headless cold-start**: Because this plugin uses only Paseo's official plugin SDK (`context.paseo`) with zero external client connections, the background Gitea issue poller activates once any Paseo client connects (App/Web/Desktop) or a `workspace.create.after` / `agent.create.after` / `gitea.*` RPC runs. Purely unattended daemon restarts with zero connected clients and zero workspace/agent activity do not start polling until a client or hook delivers `context.paseo`.
@@ -56,7 +56,7 @@ Try the interactive sandbox locally (no install, fictional Acme data): `npm run 
 ## Prerequisites and Host Data
 
 - **Paseo**: `>= 0.17.3` (declared in `paseo-plugin.json`)
-- **Host CLI Tools**: `git` (required for remote resolution and worktree identity config); `tea` (optional, for automatic Gitea login discovery); `ocr` (optional, for `open-code-review-delegate` rule resolution in review prompts).
+- **Host CLI Tools**: `git` (required for remote resolution and worktree identity config); `gt` (optional, Gitea CLI for automatic login discovery — headless hosts without a keyring can use `gt auth login --credential-store file`, `GITEA_TOKEN_<HOST>`, or `team-collab`); `ocr` (optional, for `open-code-review-delegate` rule resolution in review prompts).
 - **Host Data Directory**: `<PASEO_HOME>/plugins/gitea-workflow/` (`tasks.json`, `issue-index.json`) and `<PASEO_HOME>/workflows/` (DAG run state & artifacts).
 - **Runtime Dependencies**: Zero third-party npm runtime dependencies.
 
