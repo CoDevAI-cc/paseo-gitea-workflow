@@ -330,7 +330,7 @@ export function createEmbeddedWorkflowRuntime(
           error: `Unknown workflow preset: ${input.workflowId}`,
         };
       }
-      const api = paseoOverride ?? getPaseo();
+      const api = getPaseo() ?? paseoOverride;
       if (!api) {
         return {
           runId: null,

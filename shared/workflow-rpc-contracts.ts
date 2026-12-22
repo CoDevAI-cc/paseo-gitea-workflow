@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { defineRpc } from "@getpaseo/plugin";
+import { definePermittedRpc } from "./rpc-permissions.js";
 import { WorkflowHarnessExecutionInfoSchema } from "./types.js";
 
 export const WorkflowScopeSchema = z.object({
@@ -167,8 +167,9 @@ export const WorkflowPresetRegistrationSchema = z.object({
   definition: z.record(z.string(), z.unknown()),
 });
 
-export const workflowDefinitionListRpc = defineRpc({
+export const workflowDefinitionListRpc = definePermittedRpc({
   name: "workflow.definition.list",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema,
   output: z.object({
     definitions: z.array(WorkflowDefinitionSummarySchema),
@@ -176,8 +177,9 @@ export const workflowDefinitionListRpc = defineRpc({
   }),
 });
 
-export const workflowDefinitionInspectRpc = defineRpc({
+export const workflowDefinitionInspectRpc = definePermittedRpc({
   name: "workflow.definition.inspect",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     workflowId: z.string().min(1),
   }),
@@ -187,8 +189,9 @@ export const workflowDefinitionInspectRpc = defineRpc({
   }),
 });
 
-export const workflowRunCreateRpc = defineRpc({
+export const workflowRunCreateRpc = definePermittedRpc({
   name: "workflow.run.create",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     workflowId: z.string().min(1),
     input: z.record(z.string(), z.unknown()).optional(),
@@ -200,8 +203,9 @@ export const workflowRunCreateRpc = defineRpc({
   }),
 });
 
-export const workflowRunListRpc = defineRpc({
+export const workflowRunListRpc = definePermittedRpc({
   name: "workflow.run.list",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     status: WorkflowRunStatusSchema.optional(),
   }),
@@ -211,8 +215,9 @@ export const workflowRunListRpc = defineRpc({
   }),
 });
 
-export const workflowRunInspectRpc = defineRpc({
+export const workflowRunInspectRpc = definePermittedRpc({
   name: "workflow.run.inspect",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
   }),
@@ -223,8 +228,9 @@ export const workflowRunInspectRpc = defineRpc({
   }),
 });
 
-export const workflowRunCancelRpc = defineRpc({
+export const workflowRunCancelRpc = definePermittedRpc({
   name: "workflow.run.cancel",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     reason: z.string().min(1).optional(),
@@ -236,8 +242,9 @@ export const workflowRunCancelRpc = defineRpc({
   }),
 });
 
-export const workflowRunRetryRpc = defineRpc({
+export const workflowRunRetryRpc = definePermittedRpc({
   name: "workflow.run.retry",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     stepId: z.string().min(1),
@@ -249,8 +256,9 @@ export const workflowRunRetryRpc = defineRpc({
   }),
 });
 
-export const workflowRunResumeRpc = defineRpc({
+export const workflowRunResumeRpc = definePermittedRpc({
   name: "workflow.run.resume",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
   }),
@@ -261,8 +269,9 @@ export const workflowRunResumeRpc = defineRpc({
   }),
 });
 
-export const workflowApprovalListRpc = defineRpc({
+export const workflowApprovalListRpc = definePermittedRpc({
   name: "workflow.approval.list",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1).optional(),
   }),
@@ -273,8 +282,9 @@ export const workflowApprovalListRpc = defineRpc({
   }),
 });
 
-export const workflowApprovalApproveRpc = defineRpc({
+export const workflowApprovalApproveRpc = definePermittedRpc({
   name: "workflow.approval.approve",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     approvalId: z.string().min(1),
@@ -287,8 +297,9 @@ export const workflowApprovalApproveRpc = defineRpc({
   }),
 });
 
-export const workflowApprovalDenyRpc = defineRpc({
+export const workflowApprovalDenyRpc = definePermittedRpc({
   name: "workflow.approval.deny",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     approvalId: z.string().min(1),
@@ -302,8 +313,9 @@ export const workflowApprovalDenyRpc = defineRpc({
   }),
 });
 
-export const workflowArtifactListRpc = defineRpc({
+export const workflowArtifactListRpc = definePermittedRpc({
   name: "workflow.artifact.list",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
   }),
@@ -314,8 +326,9 @@ export const workflowArtifactListRpc = defineRpc({
   }),
 });
 
-export const workflowArtifactGetRpc = defineRpc({
+export const workflowArtifactGetRpc = definePermittedRpc({
   name: "workflow.artifact.get",
+  permissions: ["workspace.read"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     artifactId: z.string().min(1),
@@ -328,8 +341,9 @@ export const workflowArtifactGetRpc = defineRpc({
   }),
 });
 
-export const workflowInteractionRespondRpc = defineRpc({
+export const workflowInteractionRespondRpc = definePermittedRpc({
   name: "workflow.interaction.respond",
+  permissions: ["workspace.write"],
   input: WorkflowScopeSchema.extend({
     runId: z.string().min(1),
     interactionId: z.string().min(1),
@@ -342,8 +356,9 @@ export const workflowInteractionRespondRpc = defineRpc({
   }),
 });
 
-export const workflowRegistryRegisterRpc = defineRpc({
+export const workflowRegistryRegisterRpc = definePermittedRpc({
   name: "workflow.registry.register",
+  permissions: ["daemon.manage"],
   input: z.object({
     pluginId: z.string().min(1),
     presets: z.array(WorkflowPresetRegistrationSchema).default([]),
