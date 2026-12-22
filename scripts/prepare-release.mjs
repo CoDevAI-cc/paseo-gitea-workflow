@@ -7,7 +7,7 @@
  * - Creates `chore(release): vX.Y.Z` commit and annotated `vX.Y.Z` tag (and optionally pushes)
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -66,8 +66,10 @@ function computeNextVersion(currentVersion, target) {
   return normalized;
 }
 
-function git(args, options = {}) {
-  return execFileSync("git", args, { cwd: rootDir, encoding: "utf8", ...options }).trim();
+export function git(args, options = {}, exec = execFileSync) {
+  // stdio: "inherit" (used for push) yields no capturable stdout.
+  const output = exec("git", args, { cwd: rootDir, encoding: "utf8", ...options });
+  return typeof output === "string" ? output.trim() : "";
 }
 
 function runNpm(scriptName) {
@@ -166,4 +168,16 @@ function main() {
   }
 }
 
-main();
+function isDirectRun() {
+  if (!process.argv[1]) return false;
+  const selfPath = fileURLToPath(import.meta.url);
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(selfPath);
+  } catch {
+    return path.resolve(process.argv[1]) === path.resolve(selfPath);
+  }
+}
+
+if (isDirectRun()) {
+  main();
+}
