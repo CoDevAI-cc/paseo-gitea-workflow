@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { defineRpc } from "@getpaseo/plugin";
+import { definePermittedRpc } from "./rpc-permissions.js";
 
-export const workflowStepDispatchRpc = defineRpc({
+export const workflowStepDispatchRpc = definePermittedRpc({
   name: "workflow.step.dispatch",
+  permissions: ["workspace.write"],
   input: z.object({
     adapterType: z.string().min(1),
     input: z.record(z.string(), z.unknown()),
@@ -23,8 +24,9 @@ export const workflowStepDispatchRpc = defineRpc({
   }),
 });
 
-export const workflowStepPollRpc = defineRpc({
+export const workflowStepPollRpc = definePermittedRpc({
   name: "workflow.step.poll",
+  permissions: ["workspace.read"],
   input: z.object({
     jobId: z.string().min(1),
   }),

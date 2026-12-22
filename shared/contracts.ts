@@ -1,13 +1,14 @@
-import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { definePermittedRpc } from "./rpc-permissions.js";
 import {
   GiteaIdentitySummarySchema,
   GiteaProjectDiagnosticSchema,
   GiteaWorkflowTaskSchema,
 } from "./types.js";
 
-export const listTasksRpc = defineRpc({
+export const listTasksRpc = definePermittedRpc({
   name: "gitea.tasks.list",
+  permissions: ["workspace.read"],
   input: z.object({
     projectId: z.string().optional(),
     workspaceId: z.string().optional(),
@@ -17,8 +18,9 @@ export const listTasksRpc = defineRpc({
   }),
 });
 
-export const getTaskDetailRpc = defineRpc({
+export const getTaskDetailRpc = definePermittedRpc({
   name: "gitea.tasks.get",
+  permissions: ["workspace.read"],
   input: z.object({
     taskId: z.string(),
   }),
@@ -27,8 +29,9 @@ export const getTaskDetailRpc = defineRpc({
   }),
 });
 
-export const approveTaskRpc = defineRpc({
+export const approveTaskRpc = definePermittedRpc({
   name: "gitea.tasks.approve",
+  permissions: ["workspace.write"],
   input: z.object({
     taskId: z.string(),
   }),
@@ -39,8 +42,9 @@ export const approveTaskRpc = defineRpc({
   }),
 });
 
-export const rejectTaskRpc = defineRpc({
+export const rejectTaskRpc = definePermittedRpc({
   name: "gitea.tasks.reject",
+  permissions: ["workspace.write"],
   input: z.object({
     taskId: z.string(),
     feedback: z.string().min(1),
@@ -51,8 +55,9 @@ export const rejectTaskRpc = defineRpc({
   }),
 });
 
-export const diagnoseProjectsRpc = defineRpc({
+export const diagnoseProjectsRpc = definePermittedRpc({
   name: "gitea.diagnostics.list",
+  permissions: ["workspace.read"],
   input: z.object({}),
   output: z.object({
     diagnostics: z.array(GiteaProjectDiagnosticSchema),
@@ -73,8 +78,9 @@ export const diagnoseProjectsRpc = defineRpc({
   }),
 });
 
-export const syncGiteaIdentitiesRpc = defineRpc({
+export const syncGiteaIdentitiesRpc = definePermittedRpc({
   name: "gitea.identities.sync",
+  permissions: ["daemon.manage"],
   input: z.object({}),
   output: z.object({
     syncedCount: z.number().int().nonnegative(),
@@ -82,8 +88,9 @@ export const syncGiteaIdentitiesRpc = defineRpc({
   }),
 });
 
-export const pruneEvidenceRpc = defineRpc({
+export const pruneEvidenceRpc = definePermittedRpc({
   name: "gitea.evidence.prune",
+  permissions: ["daemon.manage"],
   input: z.object({
     olderThanDays: z.number().int().positive().optional(),
   }),
@@ -93,8 +100,9 @@ export const pruneEvidenceRpc = defineRpc({
   }),
 });
 
-export const bootstrapPollerRpc = defineRpc({
+export const bootstrapPollerRpc = definePermittedRpc({
   name: "gitea.poller.bootstrap",
+  permissions: ["daemon.read", "workspace.read"],
   input: z.object({}),
   output: z.object({
     started: z.boolean(),

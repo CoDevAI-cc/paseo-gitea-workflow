@@ -34,6 +34,7 @@ function getPaseoHome(): string {
 }
 
 export default function contribute(server: PluginServerContext) {
+  const hostServicePaseo = (server as { readonly paseo?: PaseoApi }).paseo ?? null;
   const settingsHandle = server.registerSettings(giteaSettingsDefinition);
   const settingsManager = new SettingsManager(settingsHandle);
   const settingsReady = settingsManager.initialize().catch(() => {});
@@ -50,7 +51,7 @@ export default function contribute(server: PluginServerContext) {
   const clientPool = new GiteaClientPool();
   const identityBridge = new GiteaIdentityBridge({ paseoHome: getPaseoHome() });
   const resolver = new ProjectGiteaResolver({ identityBridge });
-  let activePaseo: PaseoApi | null = null;
+  let activePaseo: PaseoApi | null = hostServicePaseo;
   let poller: MultiProjectPoller | null = null;
   let pollerInitPromise: Promise<boolean> | null = null;
   let isDisposed = false;
@@ -96,6 +97,10 @@ export default function contribute(server: PluginServerContext) {
   };
 
   const capturePaseo = (api: PaseoApi | null | undefined): void => {
+    if (hostServicePaseo) {
+      void ensurePollerStarted();
+      return;
+    }
     if (!api) return;
     activePaseo = api;
     void ensurePollerStarted();
@@ -129,7 +134,7 @@ export default function contribute(server: PluginServerContext) {
   const pruner = new EvidencePruner(EvidenceManager, workflowRuntime.client, settingsManager);
 
   server.handle(bootstrapPollerRpc, async (_input, context) => {
-    if (context.paseo) {
+    if (!hostServicePaseo && context.paseo) {
       activePaseo = context.paseo;
     }
     const started = await ensurePollerStarted();
@@ -138,7 +143,10 @@ export default function contribute(server: PluginServerContext) {
 
   server.handle(workflowStepDispatchRpc, (input, context) => {
     capturePaseo(context.paseo);
-    return stepJobRunner.dispatch(input, context);
+    return stepJobRunner.dispatch(input, {
+      ...context,
+      paseo: hostServicePaseo ?? context.paseo,
+    });
   });
 
   server.handle(workflowStepPollRpc, ({ jobId }) => {
